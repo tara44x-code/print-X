@@ -24,7 +24,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: assets/models/bg.onnx
-          key: bg-model-silueta-q8-v1
+          key: bg-model-silueta-conv-q8-v2
       - name: نموذج حذف الخلفية
         run: |
           pip install -q onnx onnxruntime pillow numpy
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: assets/models/bg.onnx
-          key: bg-model-silueta-q8-v1
+          key: bg-model-silueta-conv-q8-v2
       - name: نموذج حذف الخلفية
         run: |
           pip install -q onnx onnxruntime pillow numpy
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: assets/models/bg.onnx
-          key: bg-model-silueta-q8-v1
+          key: bg-model-silueta-conv-q8-v2
       - name: نموذج حذف الخلفية
         run: |
           pip install -q onnx onnxruntime pillow numpy

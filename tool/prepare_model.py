@@ -20,8 +20,12 @@ def main():
             urllib.request.urlretrieve(URL, RAW)
         from onnxruntime.quantization import QuantType, quantize_dynamic
 
-        quantize_dynamic(RAW, OUT, weight_type=QuantType.QUInt8)
+        quantize_dynamic(RAW, OUT, weight_type=QuantType.QUInt8,
+                         op_types_to_quantize=["Conv", "MatMul"])
     print("model:", round(os.path.getsize(OUT) / 1e6, 1), "MB")
+    if "--compare" in sys.argv or "--check" in sys.argv:
+        import onnxruntime as ort
+        ort.InferenceSession(OUT)  # يتأكد إن النموذج ينفتح
     if "--compare" in sys.argv:
         compare()
 
