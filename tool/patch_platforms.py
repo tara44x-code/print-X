@@ -1,0 +1,67 @@
+"""يعدّل ملفات المنصات بعد `flutter create` (الاسم، الصلاحيات، MainActivity)."""
+import os
+import re
+import shutil
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP_NAME = "Print-X"
+
+
+def patch_android():
+    manifest = os.path.join(ROOT, "android/app/src/main/AndroidManifest.xml")
+    if not os.path.exists(manifest):
+        return
+    s = open(manifest, encoding="utf-8").read()
+    s = re.sub(r'android:label="[^"]*"', f'android:label="{APP_NAME}"', s, count=1)
+    perms = [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+    ]
+    block = "".join(
+        f'    <uses-permission android:name="{p}"/>\n' for p in perms if p not in s
+    )
+    s = s.replace("<application", block + "    <application", 1) if block else s
+    if "usesCleartextTraffic" not in s:
+        s = s.replace("<application", '<application\n        android:usesCleartextTraffic="true"', 1)
+    if "android.media.action.IMAGE_CAPTURE" not in s:
+        q = (
+            "        <intent>\n"
+            '            <action android:name="android.media.action.IMAGE_CAPTURE"/>\n'
+            "        </intent>\n"
+        )
+        if "<queries>" in s:
+            s = s.replace("<queries>\n", "<queries>\n" + q, 1)
+        else:
+            s = s.replace("</manifest>", f"    <queries>\n{q}    </queries>\n</manifest>")
+    open(manifest, "w", encoding="utf-8").write(s)
+
+    kt_dir = os.path.join(ROOT, "android/app/src/main/kotlin/com/printx/print_x")
+    os.makedirs(kt_dir, exist_ok=True)
+    shutil.copy(os.path.join(ROOT, "tool/MainActivity.kt"), os.path.join(kt_dir, "MainActivity.kt"))
+    print("android patched")
+
+
+def patch_windows():
+    main_cpp = os.path.join(ROOT, "windows/runner/main.cpp")
+    if not os.path.exists(main_cpp):
+        return
+    s = open(main_cpp, encoding="utf-8").read()
+    s = re.sub(r'window\.Create\(L"[^"]*"', f'window.Create(L"{APP_NAME}"', s)
+    s = s.replace("Win32Window::Size size(1280, 720);", "Win32Window::Size size(1180, 820);")
+    open(main_cpp, "w", encoding="utf-8").write(s)
+    rc = os.path.join(ROOT, "windows/runner/Runner.rc")
+    if os.path.exists(rc):
+        r = open(rc, encoding="utf-8", errors="ignore").read()
+        r = re.sub(r'VALUE "FileDescription", "[^"]*"', f'VALUE "FileDescription", "{APP_NAME}"', r)
+        r = re.sub(r'VALUE "ProductName", "[^"]*"', f'VALUE "ProductName", "{APP_NAME}"', r)
+        open(rc, "w", encoding="utf-8").write(r)
+    print("windows patched")
+
+
+if __name__ == "__main__":
+    patch_android()
+    patch_windows()
+    sys.exit(0)

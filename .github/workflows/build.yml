@@ -1,0 +1,103 @@
+name: Build Print-X
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: فحص الكود والاختبارات
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Tests
+        run: flutter test
+
+  android:
+    name: APK أندرويد
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create Android platform
+        run: flutter create --platforms=android --org com.printx --project-name print_x .
+      - run: python3 tool/patch_platforms.py
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons -f tool/icons_android.yaml
+      - name: Build APK
+        run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk Print-X.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Print-X-android
+          path: Print-X.apk
+
+  windows:
+    name: نسخة ويندوز
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create Windows platform
+        run: flutter create --platforms=windows --org com.printx --project-name print_x .
+      - run: python tool/patch_platforms.py
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons -f tool/icons_windows.yaml
+      - name: Build Windows
+        run: flutter build windows --release
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Print-X-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Print-X-windows
+          path: Print-X-windows.zip
+
+  release:
+    name: نشر الإصدار
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Print-X v1.0.${{ github.run_number }}
+          body: |
+            ## Print-X 🖨️
+            - **أندرويد:** نزّل `Print-X.apk` وثبته (اسمح بالتثبيت من مصادر غير معروفة).
+            - **ويندوز:** نزّل `Print-X-windows.zip`، فك الضغط، وشغّل `print_x.exe`.
+          files: |
+            out/Print-X.apk
+            out/Print-X-windows.zip

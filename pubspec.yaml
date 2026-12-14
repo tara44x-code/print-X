@@ -1,0 +1,30 @@
+name: print_x
+description: "Print-X - طباعة الصور وملفات PDF بواجهة نيون (أندرويد وويندوز)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  printing: ^5.13.0
+  pdf: ^3.11.0
+  file_picker: ^8.1.0
+  image_picker: ^1.1.0
+  shared_preferences: ^2.3.0
+  google_fonts: ^6.2.0
+  image: ^4.2.0
+  multicast_dns: ^0.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.0
+
+flutter:
+  uses-material-design: true
