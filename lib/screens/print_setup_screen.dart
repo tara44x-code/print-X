@@ -21,6 +21,7 @@ class PrintSetupScreen extends StatefulWidget {
 class _PrintSetupScreenState extends State<PrintSetupScreen> {
   final _rangeCtrl = TextEditingController();
   final _pageCtrl = PageController(viewportFraction: 0.82);
+  final _widePageCtrl = PageController();
   int _currentSheet = 0;
   bool _printing = false;
 
@@ -36,6 +37,7 @@ class _PrintSetupScreenState extends State<PrintSetupScreen> {
   void dispose() {
     _rangeCtrl.dispose();
     _pageCtrl.dispose();
+    _widePageCtrl.dispose();
     super.dispose();
   }
 
@@ -79,7 +81,7 @@ class _PrintSetupScreenState extends State<PrintSetupScreen> {
 
     final preview = _Preview(
       sheets: sheets,
-      controller: _pageCtrl,
+      controller: wide ? _widePageCtrl : _pageCtrl,
       current: _currentSheet,
       onPage: (i) => setState(() => _currentSheet = i),
       gray: s.grayscale,
@@ -279,7 +281,10 @@ class _PrintSetupScreenState extends State<PrintSetupScreen> {
               if (wide)
                 Row(
                   children: [
-                    Expanded(flex: 5, child: preview),
+                    Expanded(
+                        flex: 5,
+                        child: Padding(
+                            padding: const EdgeInsets.only(bottom: 90), child: preview)),
                     Expanded(
                       flex: 4,
                       child: ListView(

@@ -136,7 +136,7 @@ class HomeScreen extends StatelessWidget {
                                 onPressed: state.clear,
                                 child: const Text('مسح'),
                               ),
-                              Icon(Icons.arrow_back_ios_new_rounded, size: 16, color: p.primary),
+                              Icon(Icons.arrow_forward_ios_rounded, size: 16, color: p.primary),
                             ],
                           ),
                         ),
@@ -148,7 +148,7 @@ class HomeScreen extends StatelessWidget {
                       crossAxisCount: cols,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 14,
-                      childAspectRatio: 1.05,
+                      childAspectRatio: width < 380 ? 0.82 : 1.05,
                       children: [
                         for (final a in actions)
                           NeonCard(
@@ -171,13 +171,13 @@ class HomeScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(a.$2,
-                                        maxLines: 1,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w800, fontSize: 16)),
                                     const SizedBox(height: 2),
                                     Text(a.$3,
-                                        maxLines: 1,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(color: p.muted, fontSize: 12)),
                                   ],
