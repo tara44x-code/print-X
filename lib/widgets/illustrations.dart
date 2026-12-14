@@ -33,7 +33,7 @@ class _ArtPainter extends CustomPainter {
   late Canvas _c;
   late double _k;
 
-  Color get _paper => dark ? const Color(0xFFE6E9EF) : Colors.white;
+  Color get _paper => dark ? const Color(0xFFE6E9EF) : const Color(0xFFEEF1F6);
   Color get _paperEdge => dark ? const Color(0xFFCDD2DB) : const Color(0xFFD5DAE3);
   Color get _ink => const Color(0xFF6B7280);
   Color get _darkInk => const Color(0xFF374151);

@@ -82,7 +82,7 @@ class HomeScreen extends StatelessWidget {
       (Art.files, 'ملفات وصور', 'PDF • JPG • PNG', () => _addFiles(context)),
       (Art.documents, 'المستمسكات', 'وطنية • عسكرية • تموينية',
           () => _go(context, const DocumentsScreen())),
-      (Art.scan, 'الكتب الرسمية', 'سكنر • أسود وأبيض • ختم ملون',
+      (Art.scan, 'الكتب الرسمية', 'سكنر • ختم ملون',
           () => _go(context, const DocumentsScreen(initialTab: 1))),
       (Art.copy, 'نسخ سريع', 'صوّر واطبع مثل الاستنساخ', () => _quickCopy(context)),
       (Art.photos, 'صور شخصية', '3×4 • 4×6 وغيرها', () => _go(context, const PassportScreen())),
