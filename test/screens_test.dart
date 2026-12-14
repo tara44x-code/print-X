@@ -13,8 +13,6 @@ import 'package:print_x/screens/documents_screen.dart';
 import 'package:print_x/screens/scan_screen.dart';
 import 'package:print_x/screens/photo_studio_screen.dart';
 import 'package:print_x/models/studio.dart';
-import 'package:print_x/services/magic_wand.dart';
-import 'magic_wand_test.dart' as wand;
 import 'package:print_x/screens/passport_screen.dart';
 import 'package:print_x/screens/print_setup_screen.dart';
 import 'package:print_x/screens/settings_screen.dart';
@@ -158,28 +156,6 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/studio_frame_$fr.png'));
     });
   }
-
-  testWidgets('photo studio with wall removed', (tester) async {
-    tester.view.physicalSize = const Size(390, 844) * 2;
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    final im = wand.portrait();
-    final png = img.encodePng(img.Image.fromBytes(
-        width: im.w, height: im.h, bytes: im.rgba.buffer, numChannels: 4));
-    final st = StudioSettings()
-      ..mask = autoErase(im.rgba, im.w, im.h, wand.full(im.w * im.h), 32)
-      ..removeBg = true
-      ..bgColor = StudioSettings.bgColors[1]
-      ..frame = 2;
-    await tester.pumpWidget(_app(ThemeController(), AppState(),
-        PhotoStudioScreen(jpeg: png, aspect: 0.75, outW: 240, initial: st)));
-    for (var i = 0; i < 12; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(tester.takeException(), isNull);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/studio_bg_removed.png'));
-  });
 
   testWidgets('scanner edges and filters', (tester) async {
     tester.view.physicalSize = const Size(390, 844) * 2;

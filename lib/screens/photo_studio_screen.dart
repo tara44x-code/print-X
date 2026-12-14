@@ -6,9 +6,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../models/studio.dart';
-import 'package:flutter/foundation.dart';
-
-import '../services/magic_wand.dart';
 import '../services/sources.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
@@ -46,10 +43,7 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
   List<File> _outfits = [];
   int _tab = 0;
   bool _busy = true;
-  Uint8List? _rgba;
-  final List<Uint8List?> _history = [];
-  bool _wand = false;
-  double _tolerance = 32;
+
   String? _busyText;
 
   // لحركة البدلة
@@ -75,15 +69,8 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     } else {
       _s.outfitPath = null;
     }
-    final bd = await _person!.toByteData(format: ui.ImageByteFormat.rawRgba);
-    _rgba = bd!.buffer.asUint8List();
-    final m = _s.mask;
-    if (m != null && m.length == _person!.width * _person!.height) {
-      _cutout = await applyAlphaMask(_person!, m);
-    } else {
-      _s.mask = null;
-      _s.removeBg = false;
-    }
+    _s.mask = null;
+    _s.removeBg = false;
     if (mounted) setState(() => _busy = false);
   }
 
@@ -93,55 +80,6 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     _cutout?.dispose();
     _outfit?.dispose();
     super.dispose();
-  }
-
-  Future<void> _setMask(Uint8List? mask, {bool record = true}) async {
-    if (record) _history.add(_s.mask);
-    final old = _cutout;
-    _s.mask = mask;
-    _s.removeBg = mask != null;
-    _cutout = mask == null ? null : await applyAlphaMask(_person!, featherMask(mask, _person!.width, _person!.height));
-    old?.dispose();
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _eraseAt(Offset local, Size box) async {
-    final p = _person;
-    final rgba = _rgba;
-    if (p == null || rgba == null || _busy) return;
-    final x = (local.dx / box.width * p.width).round();
-    final y = (local.dy / box.height * p.height).round();
-    setState(() => _busy = true);
-    final keep = _s.mask ?? (Uint8List(p.width * p.height)..fillRange(0, p.width * p.height, 255));
-    final res = await compute(_eraseJob,
-        (rgba: rgba, w: p.width, h: p.height, keep: keep, x: x, y: y, tol: _tolerance, auto: false));
-    await _setMask(res);
-    if (mounted) setState(() => _busy = false);
-  }
-
-  Future<void> _autoErase() async {
-    final p = _person;
-    final rgba = _rgba;
-    if (p == null || rgba == null) return;
-    setState(() => _busy = true);
-    final keep = _s.mask ?? (Uint8List(p.width * p.height)..fillRange(0, p.width * p.height, 255));
-    final res = await compute(_eraseJob,
-        (rgba: rgba, w: p.width, h: p.height, keep: keep, x: 0, y: 0, tol: _tolerance, auto: true));
-    final removed = res.where((v) => v == 0).length;
-    if (removed < p.width * p.height * 0.03) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showNeonSnack(context, 'ما لگيت خلفية سادة. فعّل العصا السحرية واضغط على الخلفية بنفسك', error: true);
-      }
-      return;
-    }
-    await _setMask(res);
-    if (mounted) setState(() => _busy = false);
-  }
-
-  Future<void> _undo() async {
-    if (_history.isEmpty) return;
-    await _setMask(_history.removeLast(), record: false);
   }
 
   Future<void> _addOutfit() async {
@@ -222,16 +160,13 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
               aspectRatio: widget.aspect,
               child: LayoutBuilder(builder: (context, box) {
                 return GestureDetector(
-                  onTapUp: (d) {
-                    if (_wand) _eraseAt(d.localPosition, Size(box.maxWidth, box.maxHeight));
-                  },
                   onScaleStart: (d) {
                     _startCenter = _s.outfitCenter;
                     _startScale = _s.outfitScale;
                     _startFocal = d.localFocalPoint;
                   },
                   onScaleUpdate: (d) {
-                    if (_outfit == null || _wand) return;
+                    if (_outfit == null) return;
                     final delta = d.localFocalPoint - _startFocal;
                     setState(() {
                       _s.outfitCenter = Offset(
@@ -257,12 +192,12 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
             ),
           );
 
-    final tabs = ['الخلفية', 'الفلاتر', 'البدلات', 'الإطار'];
+    final tabs = ['الفلاتر', 'البدلات', 'الإطار'];
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NeonSegmented<int>(
-          values: const [0, 1, 2, 3],
+          values: const [0, 1, 2],
           selected: _tab,
           labelOf: (i) => tabs[i],
           onChanged: (i) => setState(() => _tab = i),
@@ -270,9 +205,8 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
         const SizedBox(height: 12),
         NeonCard(
           child: switch (_tab) {
-            0 => _bgPanel(p),
-            1 => _filterPanel(p),
-            2 => _outfitPanel(p),
+            0 => _filterPanel(p),
+            1 => _outfitPanel(p),
             _ => _framePanel(p),
           },
         ),
@@ -365,72 +299,6 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
               ),
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _bgPanel(NeonPalette p) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GestureDetector(
-          onTap: () => setState(() => _wand = !_wand),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: _wand ? p.primary.withValues(alpha: 0.18) : Colors.transparent,
-              border: Border.all(color: _wand ? p.primary : p.text.withValues(alpha: 0.2), width: _wand ? 2 : 1),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.auto_fix_high_rounded, color: _wand ? p.primary : p.muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _wand ? 'العصا السحرية شغالة: اضغط على الخلفية بالصورة' : 'العصا السحرية (اضغط هنا ثم على الخلفية)',
-                    style: TextStyle(fontWeight: FontWeight.w800, color: _wand ? p.primary : p.text),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ActionChip(
-              avatar: Icon(Icons.wallpaper_rounded, size: 18, color: p.primary),
-              label: const Text('حذف تلقائي'),
-              onPressed: _busy ? null : _autoErase,
-            ),
-            ActionChip(
-              avatar: Icon(Icons.undo_rounded, size: 18, color: p.primary),
-              label: const Text('تراجع'),
-              onPressed: _history.isEmpty || _busy ? null : _undo,
-            ),
-            ActionChip(
-              avatar: Icon(Icons.restart_alt_rounded, size: 18, color: p.primary),
-              label: const Text('الصورة الأصلية'),
-              onPressed: _s.mask == null || _busy ? null : () => _setMask(null),
-            ),
-          ],
-        ),
-        _slider('الحساسية', Icons.tune_rounded, _tolerance, 10, 80,
-            (v) => setState(() => _tolerance = v)),
-        Text('إذا حذف جزء من الشخص: تراجع وقلل الحساسية. إذا بقت خلفية: زيدها أو اضغط عليها مرة ثانية.',
-            style: TextStyle(color: p.muted, fontSize: 12, height: 1.5)),
-        const SizedBox(height: 10),
-        Text('لون الخلفية الجديدة', style: TextStyle(color: p.muted, fontSize: 13)),
-        const SizedBox(height: 8),
-        Opacity(
-          opacity: _s.mask != null ? 1 : 0.4,
-          child: _swatches(StudioSettings.bgColors, _s.bgColor,
-              (c) => setState(() => _s.bgColor = c), p),
-        ),
       ],
     );
   }
@@ -587,9 +455,3 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
   }
 }
 
-
-Uint8List _eraseJob(
-    ({Uint8List rgba, int w, int h, Uint8List keep, int x, int y, double tol, bool auto}) a) {
-  if (a.auto) return autoErase(a.rgba, a.w, a.h, a.keep, a.tol);
-  return floodErase(a.rgba, a.w, a.h, a.keep, [(a.x, a.y)], a.tol);
-}
