@@ -2,6 +2,7 @@
 // أي خطأ في التخطيط (overflow) يُفشل الاختبار.
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -156,6 +157,31 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/studio_frame_$fr.png'));
     });
   }
+
+  testWidgets('brush strokes live preview', (tester) async {
+    tester.view.physicalSize = const Size(300, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late ui.Image person;
+    await tester.runAsync(() async {
+      final c = await ui.instantiateImageCodec(_samplePng(300, 400, 5));
+      person = (await c.getNextFrame()).image;
+    });
+    final st = StudioSettings()..bgColor = StudioSettings.bgColors[1];
+    final erase = BrushStroke(restore: false, radius: 30)
+      ..points.addAll(const [Offset(20, 60), Offset(280, 60)]);
+    final restore = BrushStroke(restore: true, radius: 15)
+      ..points.addAll(const [Offset(150, 30), Offset(150, 90)]);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: CustomPaint(
+        painter: StudioPainter(
+            person: person, cutout: null, outfit: null, s: st, strokes: [erase, restore]),
+        child: const SizedBox.expand(),
+      ),
+    ));
+    await expectLater(find.byType(CustomPaint).first, matchesGoldenFile('goldens/brush_preview.png'));
+  });
 
   testWidgets('scanner edges and filters', (tester) async {
     tester.view.physicalSize = const Size(390, 844) * 2;
