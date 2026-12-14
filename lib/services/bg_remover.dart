@@ -19,7 +19,7 @@ class BgRemover {
     try {
       final m = await segmenter.processImage(InputImage.fromFilePath(file.path));
       if (m == null || m.confidences.isEmpty) return null;
-      return compute(_toAlpha, (
+      return await compute(_toAlpha, (
         conf: Float32List.fromList(m.confidences),
         mw: m.width,
         mh: m.height,
