@@ -65,6 +65,15 @@ def patch_android():
         s = s.replace("<queries>\n", "<queries>\n" + q, 1)
     open(manifest, "w", encoding="utf-8").write(s)
 
+    # بعض المكتبات (استقبال المشاركة) تحتاج compileSdk 37.
+    for name in ("build.gradle.kts", "build.gradle"):
+        g = os.path.join(ROOT, "android/app", name)
+        if os.path.exists(g):
+            t = open(g, encoding="utf-8").read()
+            t = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 37", t)
+            t = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 37", t)
+            open(g, "w", encoding="utf-8").write(t)
+
     kt_dir = os.path.join(ROOT, "android/app/src/main/kotlin/com/printx/print_x")
     os.makedirs(kt_dir, exist_ok=True)
     shutil.copy(os.path.join(ROOT, "tool/MainActivity.kt"), os.path.join(kt_dir, "MainActivity.kt"))
