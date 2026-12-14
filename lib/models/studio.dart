@@ -79,12 +79,21 @@ class StudioSettings {
 }
 
 /// يرسم الصورة كاملة: الخلفية، الشخص، البدلة، الإطار.
+/// خط فرشاة: مسح أو إرجاع، بإحداثيات الصورة الأصلية (بكسل).
+class BrushStroke {
+  BrushStroke({required this.restore, required this.radius});
+  final bool restore;
+  final double radius;
+  final List<Offset> points = [];
+}
+
 class StudioPainter extends CustomPainter {
   StudioPainter({
     required this.person,
     required this.cutout,
     required this.outfit,
     required this.s,
+    this.strokes = const [],
   });
 
   final ui.Image person;
@@ -92,16 +101,52 @@ class StudioPainter extends CustomPainter {
   final ui.Image? outfit;
   final StudioSettings s;
 
+  /// خطوط الفرشاة الجارية (تنرسم مباشرة قبل ما تنحفظ بالقناع).
+  final List<BrushStroke> strokes;
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final useCutout = s.removeBg && cutout != null;
-    if (useCutout) canvas.drawRect(rect, Paint()..color = s.bgColor);
+    if (useCutout || strokes.isNotEmpty) canvas.drawRect(rect, Paint()..color = s.bgColor);
     final img = useCutout ? cutout! : person;
     final paint = Paint()..filterQuality = FilterQuality.high;
     if (!s.isIdentityColor) paint.colorFilter = ColorFilter.matrix(s.colorMatrix);
-    canvas.drawImageRect(
-        img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), rect, paint);
+    final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+    if (strokes.isEmpty) {
+      canvas.drawImageRect(img, src, rect, paint);
+    } else {
+      final k = size.width / person.width;
+      canvas.saveLayer(rect, Paint());
+      canvas.drawImageRect(img, src, rect, paint);
+      for (final st in strokes) {
+        if (st.points.isEmpty) continue;
+        final path = Path()..moveTo(st.points.first.dx * k, st.points.first.dy * k);
+        for (final pt in st.points.skip(1)) {
+          path.lineTo(pt.dx * k, pt.dy * k);
+        }
+        if (st.points.length == 1) path.lineTo(st.points.first.dx * k + 0.1, st.points.first.dy * k);
+        final brush = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = st.radius * 2 * k;
+        if (!st.restore) {
+          canvas.drawPath(path, brush..blendMode = BlendMode.clear);
+        } else {
+          canvas.saveLayer(rect, Paint());
+          canvas.drawPath(path, brush..color = Colors.white);
+          final pp = Paint()
+            ..filterQuality = FilterQuality.high
+            ..blendMode = BlendMode.srcIn
+            ..colorFilter = s.isIdentityColor ? null : ColorFilter.matrix(s.colorMatrix);
+          canvas.drawImageRect(person,
+              Rect.fromLTWH(0, 0, person.width.toDouble(), person.height.toDouble()), rect, pp);
+          canvas.restore();
+        }
+      }
+      canvas.restore();
+    }
 
     final o = outfit;
     if (o != null) {
@@ -260,4 +305,52 @@ Future<ui.Image> applyAlphaMask(ui.Image img, Uint8List alpha) async {
   final codec = await desc.instantiateCodec();
   final frame = await codec.getNextFrame();
   return frame.image;
+}
+
+
+/// يطبع خطوط الفرشاة على القناع (255 = يبقى، 0 = محذوف) بحواف ناعمة.
+Uint8List bakeStrokes(
+    ({Uint8List mask, int w, int h, List<(bool, double, List<double>)> strokes}) a) {
+  final m = Uint8List.fromList(a.mask);
+  for (final st in a.strokes) {
+    final restore = st.$1;
+    final r = st.$2;
+    final pts = st.$3; // x0,y0,x1,y1,...
+    final stamps = <Offset>[];
+    for (var i = 0; i + 1 < pts.length; i += 2) {
+      final p = Offset(pts[i], pts[i + 1]);
+      if (stamps.isNotEmpty) {
+        final q = stamps.last;
+        final d = (p - q).distance;
+        final step = math.max(1.0, r / 3);
+        for (var t = step; t < d; t += step) {
+          stamps.add(Offset.lerp(q, p, t / d)!);
+        }
+      }
+      stamps.add(p);
+    }
+    final soft = math.max(1.5, r * 0.25);
+    for (final c in stamps) {
+      final x0 = math.max(0, (c.dx - r).floor());
+      final x1 = math.min(a.w - 1, (c.dx + r).ceil());
+      final y0 = math.max(0, (c.dy - r).floor());
+      final y1 = math.min(a.h - 1, (c.dy + r).ceil());
+      for (var y = y0; y <= y1; y++) {
+        for (var x = x0; x <= x1; x++) {
+          final d = math.sqrt((x - c.dx) * (x - c.dx) + (y - c.dy) * (y - c.dy));
+          if (d > r) continue;
+          final strength = ((r - d) / soft).clamp(0.0, 1.0);
+          final i = y * a.w + x;
+          if (restore) {
+            final v = (255 * strength).round();
+            if (v > m[i]) m[i] = v;
+          } else {
+            final v = (255 * (1 - strength)).round();
+            if (v < m[i]) m[i] = v;
+          }
+        }
+      }
+    }
+  }
+  return m;
 }

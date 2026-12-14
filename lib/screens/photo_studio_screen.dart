@@ -48,6 +48,12 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
 
   String? _busyText;
 
+  // الفرشاة: 0 بدون، 1 مسح، 2 إرجاع
+  int _brush = 0;
+  double _brushSize = 18;
+  final List<BrushStroke> _strokes = [];
+  final List<Uint8List?> _maskHistory = [];
+
   // لحركة البدلة
   Offset _startCenter = Offset.zero;
   double _startScale = 1;
@@ -91,6 +97,7 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     try {
       final mask = await BgAi.mask(p);
       final cut = await applyAlphaMask(p, mask);
+      _maskHistory.add(_s.mask);
       _cutout?.dispose();
       _cutout = cut;
       _s.mask = mask;
@@ -107,7 +114,50 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     }
   }
 
+  /// يحفظ خطوط الفرشاة بالقناع.
+  Future<void> _bakeStrokes() async {
+    final p = _person;
+    if (p == null || _strokes.isEmpty) return;
+    final batch = List<BrushStroke>.of(_strokes);
+    final n = p.width * p.height;
+    final base = _s.mask ?? (Uint8List(n)..fillRange(0, n, 255));
+    final res = await compute(bakeStrokes, (
+      mask: base,
+      w: p.width,
+      h: p.height,
+      strokes: [
+        for (final st in batch)
+          (st.restore, st.radius, [for (final o in st.points) ...[o.dx, o.dy]])
+      ],
+    ));
+    final cut = await applyAlphaMask(p, res);
+    if (!mounted) return;
+    setState(() {
+      _maskHistory.add(_s.mask);
+      _cutout?.dispose();
+      _cutout = cut;
+      _s.mask = res;
+      _s.removeBg = true;
+      _strokes.removeWhere(batch.contains);
+    });
+  }
+
+  Future<void> _undoMask() async {
+    if (_maskHistory.isEmpty) return;
+    final prev = _maskHistory.removeLast();
+    final p = _person!;
+    final cut = prev == null ? null : await applyAlphaMask(p, prev);
+    if (!mounted) return;
+    setState(() {
+      _cutout?.dispose();
+      _cutout = cut;
+      _s.mask = prev;
+      _s.removeBg = prev != null;
+    });
+  }
+
   void _restoreBg() {
+    _maskHistory.add(_s.mask);
     setState(() {
       _s.removeBg = false;
       _s.mask = null;
@@ -201,13 +251,32 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
             child: AspectRatio(
               aspectRatio: widget.aspect,
               child: LayoutBuilder(builder: (context, box) {
+                Offset toImg(Offset local) => Offset(
+                    local.dx / box.maxWidth * _person!.width,
+                    local.dy / box.maxHeight * _person!.height);
                 return GestureDetector(
                   onScaleStart: (d) {
+                    if (_brush != 0) {
+                      setState(() => _strokes.add(BrushStroke(
+                          restore: _brush == 2,
+                          radius: _brushSize / box.maxWidth * _person!.width)
+                        ..points.add(toImg(d.localFocalPoint))));
+                      return;
+                    }
                     _startCenter = _s.outfitCenter;
                     _startScale = _s.outfitScale;
                     _startFocal = d.localFocalPoint;
                   },
+                  onScaleEnd: (_) {
+                    if (_brush != 0) _bakeStrokes();
+                  },
                   onScaleUpdate: (d) {
+                    if (_brush != 0) {
+                      if (_strokes.isNotEmpty) {
+                        setState(() => _strokes.last.points.add(toImg(d.localFocalPoint)));
+                      }
+                      return;
+                    }
                     if (_outfit == null) return;
                     final delta = d.localFocalPoint - _startFocal;
                     setState(() {
@@ -225,7 +294,11 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
                     ),
                     child: CustomPaint(
                       painter: StudioPainter(
-                          person: _person!, cutout: _cutout, outfit: _outfit, s: _s),
+                          person: _person!,
+                          cutout: _cutout,
+                          outfit: _outfit,
+                          s: _s,
+                          strokes: _strokes),
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -352,11 +425,10 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NeonButton(
-          label: done ? 'تم حذف الخلفية ✓' : 'حذف الخلفية تلقائياً',
+          label: 'حذف الخلفية تلقائياً',
           icon: Icons.auto_awesome_rounded,
-          outlined: done,
           busy: _busy && _busyText != null,
-          onPressed: _busy || done ? null : _removeBg,
+          onPressed: _busy ? null : _removeBg,
         ),
         if (done)
           TextButton.icon(
@@ -364,11 +436,38 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
             icon: const Icon(Icons.restart_alt_rounded),
             label: const Text('رجّع الخلفية الأصلية'),
           ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        Text('الفرشاة: امسح بقايا الخلفية، أو ارجّع جزء انحذف بالغلط',
+            style: TextStyle(color: p.muted, fontSize: 13)),
+        const SizedBox(height: 8),
+        NeonSegmented<int>(
+          values: const [0, 1, 2],
+          selected: _brush,
+          labelOf: (v) => const ['إيقاف', '🧽 مسح', '🖌️ إرجاع'][v],
+          onChanged: (v) => setState(() => _brush = v),
+        ),
+        if (_brush != 0) ...[
+          _slider('الحجم', Icons.brush_rounded, _brushSize, 4, 60,
+              (v) => setState(() => _brushSize = v)),
+          Text(
+              _brush == 1
+                  ? 'اسحب إصبعك على الأماكن اللي تريد تحذفها'
+                  : 'اسحب إصبعك على الجزء اللي انحذف حتى يرجع',
+              style: TextStyle(color: p.primary, fontSize: 12)),
+        ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: _maskHistory.isEmpty ? null : _undoMask,
+            icon: const Icon(Icons.undo_rounded),
+            label: const Text('تراجع'),
+          ),
+        ),
+        const SizedBox(height: 6),
         Text('لون الخلفية الجديدة', style: TextStyle(color: p.muted, fontSize: 13)),
         const SizedBox(height: 8),
         Opacity(
-          opacity: done ? 1 : 0.4,
+          opacity: done || _s.mask != null ? 1 : 0.4,
           child: _swatches(StudioSettings.bgColors, _s.bgColor,
               (c) => setState(() => _s.bgColor = c), p),
         ),
