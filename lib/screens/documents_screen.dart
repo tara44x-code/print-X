@@ -890,7 +890,7 @@ class _OfficialTabState extends State<_OfficialTab> {
               Expanded(
                 flex: 2,
                 child: NeonButton(
-                  label: 'طباعة ${_pages.length} صفحة',
+                  label: _pages.isEmpty ? 'سكنر صفحة أولاً' : 'طباعة ${_pages.length} صفحة',
                   icon: Icons.print_rounded,
                   busy: _busy,
                   onPressed: _pages.isEmpty ? null : _print,

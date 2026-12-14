@@ -413,7 +413,7 @@ class _ScanScreenState extends State<ScanScreen> {
             children: [
               Expanded(
                 child: NeonButton(
-                  label: 'الحواف',
+                  label: 'القص',
                   icon: Icons.crop_rounded,
                   outlined: true,
                   onPressed: () => setState(() => _edgeStage = true),
