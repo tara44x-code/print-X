@@ -93,6 +93,24 @@ def patch_android():
                     raise SystemExit("signing patch failed: release signingConfig not found")
             open(g, "w", encoding="utf-8").write(t)
 
+    # مكتبات قديمة (مثل onnxruntime) تبني على compileSdk 33: نرفعها كلها لـ 37.
+    root_gradle = os.path.join(ROOT, "android/build.gradle.kts")
+    if os.path.exists(root_gradle):
+        t = open(root_gradle, encoding="utf-8").read()
+        if "printx-compileSdk" not in t:
+            block = (
+                "// printx-compileSdk\n"
+                "subprojects {\n"
+                "    afterEvaluate {\n"
+                "        val ext = extensions.findByName(\"android\")\n"
+                "        if (ext is com.android.build.gradle.LibraryExtension) {\n"
+                "            ext.compileSdk = 37\n"
+                "        }\n"
+                "    }\n"
+                "}\n\n"
+            )
+            open(root_gradle, "w", encoding="utf-8").write(block + t)
+
     kt_dir = os.path.join(ROOT, "android/app/src/main/kotlin/com/printx/print_x")
     os.makedirs(kt_dir, exist_ok=True)
     shutil.copy(os.path.join(ROOT, "tool/MainActivity.kt"), os.path.join(kt_dir, "MainActivity.kt"))
