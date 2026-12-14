@@ -179,16 +179,16 @@ Sheet idCardSheet({
   final items = <Placement>[];
   if (!twoSets) {
     final x = (f.width - w) / 2;
-    final y = 30 * mm;
+    const y = 30 * mm;
     items
       ..add(Placement(front, x, y, w, h, fit: FitMode.cover, cutGuide: true))
       ..add(Placement(back, x, y + h + 15 * mm, w, h,
           fit: FitMode.cover, cutGuide: true));
   } else {
-    final gapX = 10 * mm;
+    const gapX = 10 * mm;
     final x1 = (f.width - (2 * w + gapX)) / 2;
     final x2 = x1 + w + gapX;
-    final y1 = 30 * mm;
+    const y1 = 30 * mm;
     final y2 = y1 + h + 15 * mm;
     for (final pos in [
       (front, x1, y1),
@@ -214,8 +214,8 @@ Sheet? passportSheet({
 }) {
   const mm = PdfPageFormat.mm;
   final f = paper.format;
-  final m = 6 * mm;
-  final gap = 3 * mm;
+  const m = 6 * mm;
+  const gap = 3 * mm;
   final w = photoWmm * mm;
   final h = photoHmm * mm;
   final cols = ((f.width - 2 * m + gap) / (w + gap)).floor();

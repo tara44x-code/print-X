@@ -132,9 +132,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// [to] هو الموضع النهائي بعد إزالة العنصر من مكانه القديم.
   void move(int from, int to) {
     final item = sources.removeAt(from);
-    sources.insert(to > from ? to - 1 : to, item);
+    sources.insert(to.clamp(0, sources.length), item);
     notifyListeners();
   }
 

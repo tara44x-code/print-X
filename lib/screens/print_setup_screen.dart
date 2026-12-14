@@ -390,7 +390,7 @@ class _PagesStrip extends StatelessWidget {
             child: ReorderableListView.builder(
               scrollDirection: Axis.horizontal,
               itemCount: state.sources.length,
-              onReorder: state.move,
+              onReorderItem: state.move,
               buildDefaultDragHandles: true,
               itemBuilder: (_, i) {
                 final src = state.sources[i];

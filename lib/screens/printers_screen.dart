@@ -192,7 +192,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
                     onRefresh: _loadInstalled,
                   ),
                   if (_installed.isEmpty && !_loadingInstalled)
-                    _Empty('ما لگيت طابعات معرّفة. عرّف الطابعة من إعدادات ويندوز أولاً.'),
+                    const _Empty('ما لگيت طابعات معرّفة. عرّف الطابعة من إعدادات ويندوز أولاً.'),
                   for (final pr in _installed)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -220,7 +220,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
                   onRefresh: _scan,
                 ),
                 if (_found.isEmpty && saved.isEmpty && _scannedOnce && !_scanning)
-                  _Empty(
+                  const _Empty(
                       'ما انكشفت طابعات. تأكد إن الطابعة والجهاز على نفس الواي فاي، أو أضفها بالـ IP.'),
                 for (final np in [..._found, ...saved])
                   Padding(
@@ -499,7 +499,7 @@ Future<Uint8List> buildTestPage(PaperSize paper) async {
     build: (_) => pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
       children: [
-        pw.Text('Print-X', style: pw.TextStyle(fontSize: 40, fontWeight: pw.FontWeight.bold)),
+        pw.Text('Print-X', style: const pw.TextStyle(fontSize: 40, fontWeight: pw.FontWeight.bold)),
         pw.Text('Test page  -  ${paper.label}', style: const pw.TextStyle(fontSize: 16)),
         pw.SizedBox(height: 24),
         pw.Row(
@@ -525,7 +525,7 @@ Future<Uint8List> buildTestPage(PaperSize paper) async {
           ],
         ),
         pw.Spacer(),
-        pw.Text('TOP', style: pw.TextStyle(fontSize: 60, fontWeight: pw.FontWeight.bold)),
+        pw.Text('TOP', style: const pw.TextStyle(fontSize: 60, fontWeight: pw.FontWeight.bold)),
         pw.Text('If you can read this, printing works.',
             style: const pw.TextStyle(fontSize: 14)),
         pw.Spacer(),
