@@ -73,6 +73,9 @@ def patch_android():
             t = open(g, encoding="utf-8").read()
             t = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 37", t)
             t = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 37", t)
+            # أجهزة الموبايل الحقيقية بس (ARM): يصغّر حجم الـ APK.
+            if name.endswith(".kts") and "abiFilters" not in t:
+                t = t.replace("    defaultConfig {", "    defaultConfig {\n        ndk { abiFilters += listOf(\"armeabi-v7a\", \"arm64-v8a\") }", 1)
             # مفتاح توقيع ثابت حتى التحديثات تنزل فوگ النسخة القديمة.
             keystore = os.path.join(ROOT, "tool/signing/printx.jks")
             if name.endswith(".kts") and os.path.exists(keystore) and 'create("printx")' not in t:

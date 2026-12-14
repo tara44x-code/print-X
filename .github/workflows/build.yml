@@ -107,7 +107,7 @@ jobs:
           PRINTX_KEY_PASSWORD: ${{ secrets.PRINTX_KEY_PASSWORD }}
         run: |
           for i in 1 2 3; do
-            flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} && break
+            flutter build apk --release --target-platform android-arm,android-arm64 --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} && break
             if [ $i = 3 ]; then exit 1; fi
             echo "::warning::محاولة $i فشلت (ممكن ضغط على سيرفرات Maven)، إعادة بعد دقيقة"
             sleep 60
