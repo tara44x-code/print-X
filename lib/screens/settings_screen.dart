@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../models/job_settings.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
+import 'home_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -90,8 +91,9 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
+              const DeveloperBadge(),
               Center(
-                child: Text('Print-X 1.0',
+                child: Text('Print-X 1.1',
                     style: TextStyle(color: p.muted, fontSize: 12)),
               ),
             ],

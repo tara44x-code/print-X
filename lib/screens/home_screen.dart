@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
+import '../models/job_settings.dart';
 import '../services/print_service.dart';
+import '../services/sources.dart';
 import '../theme/neon_theme.dart';
+import '../widgets/illustrations.dart';
 import '../widgets/neon.dart';
-import 'id_card_screen.dart';
+import 'documents_screen.dart';
+import 'print_flow.dart';
+import 'scan_screen.dart';
 import 'passport_screen.dart';
 import 'pickers.dart';
 import 'print_setup_screen.dart';
@@ -40,6 +46,22 @@ class HomeScreen extends StatelessWidget {
     }
   }
 
+  /// نسخ سريع: سكنر ثم طباعة مباشرة على A4 مثل ماكينة الاستنساخ.
+  Future<void> _quickCopy(BuildContext context) async {
+    final state = AppScope.of(context);
+    final r = await captureAndScan(context,
+        target: const ScanTarget.document(key: 'quick'), title: 'نسخ سريع');
+    if (r == null || !context.mounted) return;
+    final page = SourceLoader.prepared('copy', r.jpeg, r.w * 25.4 / 200, r.h * 25.4 / 200);
+    await runPrintJob(
+      context,
+      service: PrintService([page],
+          JobSettings(paper: state.settings.paper, margin: MarginMode.narrow, highQuality: true)),
+      target: state.target,
+      jobName: 'Quick copy',
+    );
+  }
+
   void _openSetup(BuildContext context) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => const PrintSetupScreen()));
   }
@@ -56,19 +78,22 @@ class HomeScreen extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final cols = width > 900 ? 3 : 2;
 
-    final actions = <(IconData, String, String, Color, VoidCallback)>[
-      (Icons.upload_file_rounded, 'ملفات وصور', 'PDF • JPG • PNG', p.primary,
-          () => _addFiles(context)),
-      if (hasCamera)
-        (Icons.photo_camera_rounded, 'صوّر واطبع', 'من الكاميرا مباشرة', p.secondary,
-            () => _camera(context)),
-      (Icons.badge_rounded, 'البطاقة الوطنية', 'وجه وظهر بورقة وحدة', p.secondary,
-          () => _go(context, const IdCardScreen())),
-      (Icons.portrait_rounded, 'صور شخصية', '3×4 • 4×6 وغيرها', p.primary,
+    final actions = <(Art, String, String, Color, VoidCallback)>[
+      (Art.files, 'ملفات وصور', 'PDF • JPG • PNG', p.primary, () => _addFiles(context)),
+      (Art.documents, 'المستمسكات', 'وطنية • عسكرية • تموينية', p.secondary,
+          () => _go(context, const DocumentsScreen())),
+      (Art.scan, 'الكتب الرسمية', 'سكنر • أسود وأبيض • ختم ملون', p.primary,
+          () => _go(context, const DocumentsScreen(initialTab: 1))),
+      (Art.copy, 'نسخ سريع', 'صوّر واطبع مثل الاستنساخ', p.secondary,
+          () => _quickCopy(context)),
+      (Art.photos, 'صور شخصية', '3×4 • 4×6 وغيرها', p.primary,
           () => _go(context, const PassportScreen())),
-      (Icons.print_rounded, 'الطابعات', 'واي فاي • USB • الراوتر', p.primary,
+      (Art.printer, 'الطابعات', 'واي فاي • USB • الراوتر', p.secondary,
           () => _go(context, const PrintersScreen())),
-      (Icons.palette_rounded, 'الثيمات والإعدادات', 'ألوان نيون وتوهج', p.secondary,
+      if (hasCamera)
+        (Art.scan, 'صوّر واطبع', 'صورة عادية بدون سكنر', p.primary,
+            () => _camera(context)),
+      (Art.themes, 'الثيمات والإعدادات', 'ألوان نيون وتوهج', hasCamera ? p.secondary : p.primary,
           () => _go(context, const SettingsScreen())),
     ];
 
@@ -148,46 +173,38 @@ class HomeScreen extends StatelessWidget {
                       crossAxisCount: cols,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 14,
-                      childAspectRatio: width < 380 ? 0.74 : 1.0,
+                      childAspectRatio: width < 360 ? 0.86 : (width > 900 ? 1.35 : 1.0),
                       children: [
                         for (final a in actions)
                           NeonCard(
                             color: a.$4,
                             onTap: a.$5,
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: a.$4.withValues(alpha: 0.14),
-                                    boxShadow: neonGlow(a.$4, t.glow * 0.5, spread: 0.5),
-                                  ),
-                                  child: Icon(a.$1, color: a.$4, size: 28),
+                                Expanded(
+                                  child: NeonArt(a.$1,
+                                      primary: a.$4,
+                                      secondary: a.$4 == p.primary ? p.secondary : p.primary),
                                 ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(a.$2,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w800, fontSize: 16)),
-                                    const SizedBox(height: 2),
-                                    Text(a.$3,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(color: p.muted, fontSize: 12)),
-                                  ],
-                                ),
+                                const SizedBox(height: 6),
+                                Text(a.$2,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800, fontSize: 15.5)),
+                                Text(a.$3,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: p.muted, fontSize: 11.5)),
                               ],
                             ),
                           ),
                       ],
                     ),
                   ),
+                  const SliverToBoxAdapter(child: DeveloperBadge()),
                 ],
               ),
               if (state.loading)
@@ -251,6 +268,43 @@ class _TargetChip extends StatelessWidget {
             ),
           ),
           Text('تغيير', style: TextStyle(color: p.primary, fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// رابط المطوّر (يفتح عند الضغط على الشعار).
+const kDeveloperUrl = 'https://github.com/tara44x-code/print-X';
+
+/// شعار المطوّر المتحرك (يتكرر) — يفتح رابط المطوّر عند الضغط.
+class DeveloperBadge extends StatelessWidget {
+  const DeveloperBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NeonScope.of(context).palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      child: Column(
+        children: [
+          Text('تطوير', style: TextStyle(color: p.muted, fontSize: 12)),
+          const SizedBox(height: 4),
+          Tooltip(
+            message: kDeveloperUrl,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => launchUrl(Uri.parse(kDeveloperUrl),
+                  mode: LaunchMode.externalApplication),
+              child: Image.asset(
+                'assets/dev/developer.webp',
+                width: 240,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const SizedBox(height: 40),
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -239,3 +239,113 @@ int passportCapacity(double photoWmm, double photoHmm, PaperSize paper) {
       source: 0, photoWmm: photoWmm, photoHmm: photoHmm, paper: paper);
   return s?.items.length ?? 0;
 }
+
+/// طريقة طباعة المستمسكات.
+enum CardPrintMode {
+  /// الظهر ينطبع على ظهر الورقة خلف الوجه بالضبط (مثل البطاقة الحقيقية).
+  duplex,
+
+  /// الوجه والظهر جنب بعض على نفس الوجه.
+  sameSide,
+}
+
+/// مستمسك للترتيب: فهرس صورة الوجه والظهر (null إذا غير موجود) والمقاس بالملم.
+class DocUnit {
+  const DocUnit({this.front, this.back, required this.wMm, required this.hMm});
+  final int? front;
+  final int? back;
+  final double wMm;
+  final double hMm;
+}
+
+/// يرتب عدة مستمسكات على الورق بالحجم الحقيقي.
+/// في وضع [CardPrintMode.duplex] ترجع الأوراق بالترتيب: وجه1، ظهر1، وجه2، ظهر2...
+/// وموضع كل ظهر معكوس أفقياً حتى يطابق وجهه عند القلب من الحافة الطويلة.
+List<Sheet> docsSheets(List<DocUnit> docs, CardPrintMode mode,
+    {PaperSize paper = PaperSize.a4}) {
+  const mm = PdfPageFormat.mm;
+  const margin = 10 * mm;
+  const gap = 8 * mm;
+  final f = paper.format;
+  final usableW = f.width - 2 * margin;
+  final usableH = f.height - 2 * margin;
+
+  // كل وحدة: مجموعة عناصر بمواضع نسبية داخلها.
+  final units = <({double w, double h, List<(int, double, double, double, double)> parts, int? back})>[];
+  for (final d in docs) {
+    final w = d.wMm * mm;
+    final h = d.hMm * mm;
+    if (d.front == null && d.back == null) continue;
+    if (mode == CardPrintMode.duplex) {
+      final face = d.front ?? d.back!;
+      units.add((w: w, h: h, parts: [(face, 0.0, 0.0, w, h)], back: d.front == null ? null : d.back));
+    } else {
+      final faces = [if (d.front != null) d.front!, if (d.back != null) d.back!];
+      if (faces.length == 2 && 2 * w + gap <= usableW) {
+        units.add((w: 2 * w + gap, h: h, parts: [(faces[0], 0.0, 0.0, w, h), (faces[1], w + gap, 0.0, w, h)], back: null));
+      } else if (faces.length == 2) {
+        units.add((w: w, h: 2 * h + gap, parts: [(faces[0], 0.0, 0.0, w, h), (faces[1], 0.0, h + gap, w, h)], back: null));
+      } else {
+        units.add((w: w, h: h, parts: [(faces[0], 0.0, 0.0, w, h)], back: null));
+      }
+    }
+  }
+
+  // ترتيب بالصفوف (shelf packing) ثم توسيط كل صف.
+  final pages = <List<List<({double x, double y, int u})>>>[];
+  var page = <List<({double x, double y, int u})>>[];
+  var row = <({double x, double y, int u})>[];
+  var x = 0.0, y = 0.0, rowH = 0.0;
+  for (var i = 0; i < units.length; i++) {
+    final u = units[i];
+    if (row.isNotEmpty && x + u.w > usableW + 0.01) {
+      page.add(row);
+      row = [];
+      y += rowH + gap;
+      x = 0;
+      rowH = 0;
+    }
+    if (y + u.h > usableH + 0.01 && (row.isNotEmpty || page.isNotEmpty)) {
+      if (row.isNotEmpty) page.add(row);
+      pages.add(page);
+      page = [];
+      row = [];
+      x = 0;
+      y = 0;
+      rowH = 0;
+    }
+    row.add((x: x, y: y, u: i));
+    x += u.w + gap;
+    rowH = math.max(rowH, u.h);
+  }
+  if (row.isNotEmpty) page.add(row);
+  if (page.isNotEmpty) pages.add(page);
+
+  final anyBack = units.any((u) => u.back != null);
+  final sheets = <Sheet>[];
+  for (final pg in pages) {
+    final fronts = <Placement>[];
+    final backs = <Placement>[];
+    for (final r in pg) {
+      final last = units[r.last.u];
+      final rowW = r.last.x + last.w;
+      final shift = (usableW - rowW) / 2;
+      for (final cell in r) {
+        final u = units[cell.u];
+        for (final part in u.parts) {
+          final px = margin + shift + cell.x + part.$2;
+          final py = margin + cell.y + part.$3;
+          fronts.add(Placement(part.$1, px, py, part.$4, part.$5,
+              fit: FitMode.cover, cutGuide: true));
+          if (mode == CardPrintMode.duplex && u.back != null) {
+            backs.add(Placement(u.back!, f.width - px - part.$4, py, part.$4, part.$5,
+                fit: FitMode.cover, cutGuide: true));
+          }
+        }
+      }
+    }
+    sheets.add(Sheet(f, fronts));
+    if (mode == CardPrintMode.duplex && anyBack) sheets.add(Sheet(f, backs));
+  }
+  return sheets;
+}

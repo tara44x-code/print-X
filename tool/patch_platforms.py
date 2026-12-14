@@ -36,6 +36,33 @@ def patch_android():
             s = s.replace("<queries>\n", "<queries>\n" + q, 1)
         else:
             s = s.replace("</manifest>", f"    <queries>\n{q}    </queries>\n</manifest>")
+    # استقبال الملفات من الواتساب وغيره (مشاركة ← Print-X).
+    if "android.intent.action.SEND" not in s:
+        share = (
+            "            <intent-filter>\n"
+            '                <action android:name="android.intent.action.SEND"/>\n'
+            '                <category android:name="android.intent.category.DEFAULT"/>\n'
+            '                <data android:mimeType="image/*"/>\n'
+            '                <data android:mimeType="application/pdf"/>\n'
+            "            </intent-filter>\n"
+            "            <intent-filter>\n"
+            '                <action android:name="android.intent.action.SEND_MULTIPLE"/>\n'
+            '                <category android:name="android.intent.category.DEFAULT"/>\n'
+            '                <data android:mimeType="image/*"/>\n'
+            '                <data android:mimeType="application/pdf"/>\n'
+            "            </intent-filter>\n"
+        )
+        s = s.replace("        </activity>", share + "        </activity>", 1)
+    s = s.replace('android:launchMode="singleTop"', 'android:launchMode="singleTask"')
+    # فتح الروابط (رابط المطوّر) على أندرويد 11+.
+    if "android.intent.action.VIEW" not in s:
+        q = (
+            "        <intent>\n"
+            '            <action android:name="android.intent.action.VIEW"/>\n'
+            '            <data android:scheme="https"/>\n'
+            "        </intent>\n"
+        )
+        s = s.replace("<queries>\n", "<queries>\n" + q, 1)
     open(manifest, "w", encoding="utf-8").write(s)
 
     kt_dir = os.path.join(ROOT, "android/app/src/main/kotlin/com/printx/print_x")

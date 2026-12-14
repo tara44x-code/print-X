@@ -12,7 +12,7 @@ Future<bool> runPrintJob(
   BuildContext context, {
   required PrintService service,
   required PrintTarget target,
-  List<Sheet?>? customSheets,
+  List<Sheet>? customSheets,
   String jobName = 'Print-X',
 }) async {
   final s = service.settings;
@@ -41,14 +41,8 @@ Future<bool> runPrintJob(
   }
 
   try {
-    PreparedJob job;
-    if (customSheets != null) {
-      final all = expandCopies(customSheets.whereType<Sheet>().toList(), s.copies);
-      final pdf = await service.buildPdf(all, onProgress: (p) => progress.value = p);
-      job = PreparedJob(sheetCount: all.length, single: pdf);
-    } else {
-      job = await service.prepare(target, onProgress: (p) => progress.value = p);
-    }
+    final job = await service.prepare(target,
+        onProgress: (p) => progress.value = p, custom: customSheets);
 
     if (!job.isManualDuplex) {
       status.value = 'جاري الإرسال للطابعة...';

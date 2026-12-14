@@ -106,9 +106,10 @@ class PrintService {
     return true;
   }
 
+  /// [custom]: أوراق جاهزة (مثل المستمسكات) بدل الترتيب التلقائي.
   Future<PreparedJob> prepare(PrintTarget target,
-      {void Function(double p)? onProgress}) async {
-    if (canPassThrough(target)) {
+      {void Function(double p)? onProgress, List<Sheet>? custom}) async {
+    if (custom == null && canPassThrough(target)) {
       return PreparedJob(
         sheetCount: sources.length,
         single: sources.first.bytes,
@@ -116,7 +117,7 @@ class PrintService {
         copiesAttr: settings.copies,
       );
     }
-    final base = sheets();
+    final base = custom ?? sheets();
     final manual = settings.duplex == DuplexMode.manual;
     final all = expandCopies(base, settings.copies, padOdd: manual || settings.duplex == DuplexMode.printer);
     if (!manual) {

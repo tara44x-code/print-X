@@ -1,9 +1,15 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_state.dart';
 import 'screens/home_screen.dart';
+import 'screens/print_setup_screen.dart';
 import 'theme/neon_theme.dart';
 
 Future<void> main() async {
@@ -15,11 +21,60 @@ Future<void> main() async {
   runApp(PrintXApp(theme: theme, state: state));
 }
 
-class PrintXApp extends StatelessWidget {
+class PrintXApp extends StatefulWidget {
   const PrintXApp({super.key, required this.theme, required this.state});
 
   final ThemeController theme;
   final AppState state;
+
+  @override
+  State<PrintXApp> createState() => _PrintXAppState();
+}
+
+class _PrintXAppState extends State<PrintXApp> {
+  final _navKey = GlobalKey<NavigatorState>();
+  StreamSubscription<List<SharedMediaFile>>? _shareSub;
+
+  ThemeController get theme => widget.theme;
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid) {
+      // ملفات مشاركة من الواتساب وغيره.
+      try {
+        _shareSub = ReceiveSharingIntent.instance.getMediaStream().listen(_onShared);
+        ReceiveSharingIntent.instance.getInitialMedia().then((files) {
+          _onShared(files);
+          ReceiveSharingIntent.instance.reset();
+        });
+      } catch (_) {}
+    }
+  }
+
+  @override
+  void dispose() {
+    _shareSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _onShared(List<SharedMediaFile> files) async {
+    final list = <({String name, Uint8List bytes})>[];
+    for (final f in files) {
+      try {
+        final file = File(f.path);
+        if (await file.exists()) {
+          list.add((name: f.path.split('/').last, bytes: await file.readAsBytes()));
+        }
+      } catch (_) {}
+    }
+    if (list.isEmpty) return;
+    await state.addFiles(list);
+    if (state.sources.isEmpty) return;
+    _navKey.currentState?.push(
+        MaterialPageRoute(builder: (_) => const PrintSetupScreen()));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +85,7 @@ class PrintXApp extends StatelessWidget {
         child: ListenableBuilder(
           listenable: theme,
           builder: (context, _) => MaterialApp(
+            navigatorKey: _navKey,
             title: 'Print-X',
             debugShowCheckedModeBanner: false,
             theme: theme.theme,

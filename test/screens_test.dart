@@ -9,7 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:print_x/app_state.dart';
 import 'package:print_x/screens/home_screen.dart';
-import 'package:print_x/screens/id_card_screen.dart';
+import 'package:print_x/screens/documents_screen.dart';
+import 'package:print_x/screens/scan_screen.dart';
 import 'package:print_x/screens/passport_screen.dart';
 import 'package:print_x/screens/print_setup_screen.dart';
 import 'package:print_x/screens/settings_screen.dart';
@@ -125,7 +126,45 @@ void main() {
     final s = stateWithPages()..settings.perSheet = 4;
     return shot(t, 'setup_4up', const PrintSetupScreen(), state: s, theme: 'sunset');
   });
-  testWidgets('id card', (t) => shot(t, 'idcard_phone', const IdCardScreen(), theme: 'violet'));
+  testWidgets('documents', (t) => shot(t, 'documents_phone', const DocumentsScreen(), theme: 'violet'));
+  testWidgets('official docs',
+      (t) => shot(t, 'official_phone', const DocumentsScreen(initialTab: 1), theme: 'gold'));
+  testWidgets('documents desktop',
+      (t) => shot(t, 'documents_desktop', const DocumentsScreen(), size: const Size(1280, 800)));
+  testWidgets('home gold full',
+      (t) => shot(t, 'home_gold_full', const HomeScreen(), theme: 'gold', size: const Size(390, 1500)));
+  testWidgets('scanner edges and filters', (tester) async {
+    tester.view.physicalSize = const Size(390, 844) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final bytes = File('test/fixtures/scan_photo.jpg').readAsBytesSync();
+    final t = ThemeController();
+    await tester.pumpWidget(_app(t, AppState(),
+        ScanScreen(bytes: bytes, target: const ScanTarget.document(), title: 'سكنر')));
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('التالي: الفلتر').evaluate().isNotEmpty &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty) {
+        break;
+      }
+    }
+    expect(tester.takeException(), isNull);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/scan_edges.png'));
+    await tester.tap(find.text('التالي: الفلتر'));
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('تم').evaluate().isNotEmpty &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty) {
+        break;
+      }
+    }
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/scan_filters.png'));
+  });
   testWidgets('passport', (t) => shot(t, 'passport_phone', const PassportScreen(), theme: 'gold'));
   testWidgets('settings', (t) => shot(t, 'settings_phone', const SettingsScreen()));
   testWidgets('small phone home',

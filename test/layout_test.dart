@@ -153,4 +153,80 @@ void main() {
           isNull);
     });
   });
+
+  group('multi documents', () {
+    const mm = PdfPageFormat.mm;
+    test('duplex puts each back exactly behind its front (mirrored)', () {
+      final sheets = docsSheets(const [
+        DocUnit(front: 0, back: 1, wMm: 85.6, hMm: 54),
+        DocUnit(front: 2, back: 3, wMm: 85.6, hMm: 54),
+      ], CardPrintMode.duplex);
+      expect(sheets.length, 2);
+      final front = sheets[0];
+      final back = sheets[1];
+      expect(front.items.map((e) => e.source), [0, 2]);
+      expect(back.items.map((e) => e.source), [1, 3]);
+      for (var i = 0; i < 2; i++) {
+        final f = front.items[i];
+        final b = back.items[i];
+        expect(b.x, closeTo(front.format.width - f.x - f.w, 0.01));
+        expect(b.y, closeTo(f.y, 0.01));
+        expect(f.w / mm, closeTo(85.6, 0.01));
+      }
+    });
+
+    test('same side: front and back next to each other', () {
+      final sheets = docsSheets(const [
+        DocUnit(front: 0, back: 1, wMm: 85.6, hMm: 54),
+      ], CardPrintMode.sameSide);
+      expect(sheets.length, 1);
+      final it = sheets.single.items;
+      expect(it.length, 2);
+      expect(it[0].y, it[1].y);
+      expect(it[1].x, greaterThan(it[0].x + it[0].w));
+    });
+
+    test('wide cards are stacked when they do not fit side by side', () {
+      final sheets = docsSheets(const [
+        DocUnit(front: 0, back: 1, wMm: 95, hMm: 65),
+      ], CardPrintMode.sameSide);
+      final it = sheets.single.items;
+      expect(it[0].x, closeTo(it[1].x, 0.01));
+      expect(it[1].y, greaterThan(it[0].y + it[0].h));
+    });
+
+    test('many cards flow onto more pages and stay inside the paper', () {
+      final docs = [
+        for (var i = 0; i < 9; i++) DocUnit(front: i * 2, back: i * 2 + 1, wMm: 85.6, hMm: 54)
+      ];
+      final sheets = docsSheets(docs, CardPrintMode.duplex);
+      expect(sheets.length, 4);
+      expect(sheets[0].items.length, 8);
+      for (final sh in sheets) {
+        for (final p in sh.items) {
+          expect(p.x >= 0 && p.x + p.w <= sh.format.width + 0.01, isTrue);
+          expect(p.y >= 0 && p.y + p.h <= sh.format.height + 0.01, isTrue);
+        }
+      }
+    });
+
+    test('fronts only: no empty back sheets', () {
+      final sheets = docsSheets(const [
+        DocUnit(front: 0, wMm: 85.6, hMm: 54),
+        DocUnit(front: 1, wMm: 85.6, hMm: 54),
+      ], CardPrintMode.duplex);
+      expect(sheets.length, 1);
+      expect(sheets.single.items.length, 2);
+    });
+
+    test('mixed sizes (national + residence + ration)', () {
+      final sheets = docsSheets(const [
+        DocUnit(front: 0, back: 1, wMm: 85.6, hMm: 54),
+        DocUnit(front: 2, back: 3, wMm: 95, hMm: 65),
+        DocUnit(front: 4, back: 5, wMm: 85.6, hMm: 54),
+      ], CardPrintMode.sameSide);
+      expect(sheets.length, 1);
+      expect(sheets.single.items.length, 6);
+    });
+  });
 }
