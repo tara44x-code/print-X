@@ -13,20 +13,13 @@ bool get hasCamera => Platform.isAndroid || Platform.isIOS;
 
 /// اختيار ملفات PDF وصور (متعدد).
 Future<List<({String name, Uint8List bytes})>> pickDocuments() async {
-  final result = await FilePicker.platform.pickFiles(
-    allowMultiple: true,
+  final files = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['pdf', ...imageExtensions],
-    withData: true,
   );
-  if (result == null) return [];
   final out = <({String name, Uint8List bytes})>[];
-  for (final f in result.files) {
-    var bytes = f.bytes;
-    if (bytes == null && f.path != null) {
-      bytes = await File(f.path!).readAsBytes();
-    }
-    if (bytes != null) out.add((name: f.name, bytes: bytes));
+  for (final f in files) {
+    out.add((name: f.name, bytes: await f.readAsBytes()));
   }
   return out;
 }
@@ -41,11 +34,10 @@ Future<({String name, Uint8List bytes})?> takePhoto() async {
 /// اختيار صورة واحدة: من الكاميرا أو المعرض/الملفات.
 Future<Uint8List?> pickSingleImage(BuildContext context) async {
   if (!hasCamera) {
-    final r = await FilePicker.platform.pickFiles(
-        type: FileType.custom, allowedExtensions: imageExtensions, withData: true);
-    final f = r?.files.firstOrNull;
+    final f = await FilePicker.pickFile(
+        type: FileType.custom, allowedExtensions: imageExtensions);
     if (f == null) return null;
-    return f.bytes ?? (f.path != null ? await File(f.path!).readAsBytes() : null);
+    return f.readAsBytes();
   }
   final p = NeonScope.of(context).palette;
   final choice = await showModalBottomSheet<String>(
