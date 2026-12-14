@@ -97,7 +97,7 @@ class NeonCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
             color: c.withValues(alpha: selected ? 0.95 : 0.4), width: selected ? 1.6 : 1),
-        boxShadow: neonGlow(c, g, spread: 0.7),
+        boxShadow: selected ? neonGlow(c, g, spread: 0.7) : null,
       ),
       child: Material(
         color: Colors.transparent,

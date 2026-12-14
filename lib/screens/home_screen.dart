@@ -78,22 +78,19 @@ class HomeScreen extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final cols = width > 900 ? 3 : 2;
 
-    final actions = <(Art, String, String, Color, VoidCallback)>[
-      (Art.files, 'ملفات وصور', 'PDF • JPG • PNG', p.primary, () => _addFiles(context)),
-      (Art.documents, 'المستمسكات', 'وطنية • عسكرية • تموينية', p.secondary,
+    final actions = <(Art, String, String, VoidCallback)>[
+      (Art.files, 'ملفات وصور', 'PDF • JPG • PNG', () => _addFiles(context)),
+      (Art.documents, 'المستمسكات', 'وطنية • عسكرية • تموينية',
           () => _go(context, const DocumentsScreen())),
-      (Art.scan, 'الكتب الرسمية', 'سكنر • أسود وأبيض • ختم ملون', p.primary,
+      (Art.scan, 'الكتب الرسمية', 'سكنر • أسود وأبيض • ختم ملون',
           () => _go(context, const DocumentsScreen(initialTab: 1))),
-      (Art.copy, 'نسخ سريع', 'صوّر واطبع مثل الاستنساخ', p.secondary,
-          () => _quickCopy(context)),
-      (Art.photos, 'صور شخصية', '3×4 • 4×6 وغيرها', p.primary,
-          () => _go(context, const PassportScreen())),
-      (Art.printer, 'الطابعات', 'واي فاي • USB • الراوتر', p.secondary,
+      (Art.copy, 'نسخ سريع', 'صوّر واطبع مثل الاستنساخ', () => _quickCopy(context)),
+      (Art.photos, 'صور شخصية', '3×4 • 4×6 وغيرها', () => _go(context, const PassportScreen())),
+      (Art.printer, 'الطابعات', 'واي فاي • USB • الراوتر',
           () => _go(context, const PrintersScreen())),
       if (hasCamera)
-        (Art.scan, 'صوّر واطبع', 'صورة عادية بدون سكنر', p.primary,
-            () => _camera(context)),
-      (Art.themes, 'الثيمات والإعدادات', 'ألوان نيون وتوهج', hasCamera ? p.secondary : p.primary,
+        (Art.photo, 'صوّر واطبع', 'صورة عادية بدون سكنر', () => _camera(context)),
+      (Art.themes, 'الثيمات والإعدادات', 'ألوان وثيمات وتحديثات',
           () => _go(context, const SettingsScreen())),
     ];
 
@@ -164,38 +161,13 @@ class HomeScreen extends StatelessWidget {
                       crossAxisCount: cols,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 14,
-                      childAspectRatio: width < 360 ? 0.86 : (width > 900 ? 1.35 : 1.0),
+                      childAspectRatio: width < 360 ? 0.8 : (width > 900 ? 1.25 : 0.92),
                       children: [
-                        for (final a in actions)
-                          NeonCard(
-                            color: a.$4,
-                            onTap: a.$5,
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: NeonArt(a.$1,
-                                      primary: a.$4,
-                                      secondary: a.$4 == p.primary ? p.secondary : p.primary),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(a.$2,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w800, fontSize: 15.5)),
-                                Text(a.$3,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: p.muted, fontSize: 11.5)),
-                              ],
-                            ),
-                          ),
+                        for (final a in actions) _FlatTile(art: a.$1, title: a.$2, subtitle: a.$3, onTap: a.$4),
                       ],
                     ),
                   ),
-                  const SliverToBoxAdapter(child: DeveloperBadge()),
+                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
                 ],
               ),
               if (state.loading)
@@ -297,6 +269,60 @@ class DeveloperBadge extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// مربع مسطح بدون توهج (خفيف وقت التمرير) مثل التصميم المرفق.
+class _FlatTile extends StatelessWidget {
+  const _FlatTile({
+    required this.art,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final Art art;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NeonScope.of(context).palette;
+    final radius = BorderRadius.circular(24);
+    return Material(
+      color: p.dark ? Color.lerp(p.surface, Colors.white, 0.03) : p.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: p.text.withValues(alpha: p.dark ? 0.07 : 0.10)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: p.primary.withValues(alpha: 0.12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+          child: Column(
+            children: [
+              Expanded(child: NeonArt(art)),
+              const SizedBox(height: 8),
+              Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              const SizedBox(height: 2),
+              Text(subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: p.muted, fontSize: 11.5)),
+            ],
+          ),
+        ),
       ),
     );
   }
