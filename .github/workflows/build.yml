@@ -79,6 +79,10 @@ jobs:
           PRINTX_KEY_PASSWORD: ${{ secrets.PRINTX_KEY_PASSWORD }}
         run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk Print-X.apk
+      - name: فحص توقيع الـ APK
+        run: |
+          SIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          $SIGNER verify --print-certs Print-X.apk | grep -E "Signer #1 certificate (DN|SHA-256)" 
       - uses: actions/upload-artifact@v4
         with:
           name: Print-X-android
