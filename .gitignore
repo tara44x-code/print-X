@@ -17,3 +17,4 @@ build/
 /macos/
 /web/
 pubspec.lock
+test/goldens/

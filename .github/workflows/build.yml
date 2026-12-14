@@ -26,8 +26,13 @@ jobs:
       - run: flutter pub get
       - name: Analyze
         run: flutter analyze --no-fatal-infos
-      - name: Tests
-        run: flutter test
+      - name: Tests (+ لقطات الشاشات)
+        run: flutter test --update-goldens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: test/goldens/
 
   android:
     name: APK أندرويد

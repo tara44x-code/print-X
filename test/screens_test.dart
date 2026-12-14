@@ -1,0 +1,135 @@
+// يرسم كل الشاشات بمقاسات موبايل وكمبيوتر ويحفظها كصور (goldens) للمراجعة.
+// أي خطأ في التخطيط (overflow) يُفشل الاختبار.
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:print_x/app_state.dart';
+import 'package:print_x/screens/home_screen.dart';
+import 'package:print_x/screens/id_card_screen.dart';
+import 'package:print_x/screens/passport_screen.dart';
+import 'package:print_x/screens/print_setup_screen.dart';
+import 'package:print_x/screens/settings_screen.dart';
+import 'package:print_x/services/layout_engine.dart';
+import 'package:print_x/services/sources.dart';
+import 'package:print_x/theme/neon_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Uint8List _samplePng(int w, int h, int seed) {
+  final im = img.Image(width: w, height: h);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      im.setPixelRgb(x, y, (x * 255 ~/ w + seed * 60) % 256,
+          (y * 255 ~/ h + seed * 30) % 256, (seed * 90 + 120) % 256);
+    }
+  }
+  return img.encodePng(im);
+}
+
+Future<void> _loadFonts() async {
+  final candidates = [
+    '/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf',
+    '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    'C:/Windows/Fonts/arial.ttf',
+  ];
+  final loader = FontLoader('TestFont');
+  for (final path in candidates) {
+    final f = File(path);
+    if (f.existsSync()) {
+      loader.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+    }
+  }
+  await loader.load();
+  debugFontFamilyOverride = 'TestFont';
+
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root != null) {
+    final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+    if (icons.existsSync()) {
+      final l = FontLoader('MaterialIcons')
+        ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
+      await l.load();
+    }
+  }
+}
+
+Widget _app(ThemeController theme, AppState state, Widget home) {
+  return NeonScope(
+    controller: theme,
+    child: AppScope(
+      state: state,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme.theme,
+        builder: (context, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: home,
+      ),
+    ),
+  );
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await _loadFonts();
+  });
+
+  AppState stateWithPages() {
+    final state = AppState();
+    final pngs = [_samplePng(300, 200, 1), _samplePng(200, 300, 2), _samplePng(240, 340, 3)];
+    for (var i = 0; i < pngs.length; i++) {
+      final dims = i == 0 ? (300, 200) : (i == 1 ? (200, 300) : (240, 340));
+      state.sources.add(PageSource(
+        fileName: 'photo_${i + 1}.png',
+        kind: SourceKind.image,
+        bytes: pngs[i],
+        info: SourceInfo(dims.$1 * 2.0, dims.$2 * 2.0),
+        thumb: pngs[i],
+      ));
+    }
+    return state;
+  }
+
+  Future<void> shot(WidgetTester tester, String name, Widget home,
+      {Size size = const Size(390, 844), String theme = 'cyber', AppState? state}) async {
+    tester.view.physicalSize = size * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final t = ThemeController()..palette = NeonPalette.byId(theme);
+    await tester.pumpWidget(_app(t, state ?? stateWithPages(), home));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
+  }
+
+  testWidgets('home phone', (t) => shot(t, 'home_phone', const HomeScreen()));
+  testWidgets('home matrix', (t) => shot(t, 'home_matrix', const HomeScreen(), theme: 'matrix'));
+  testWidgets('home day', (t) => shot(t, 'home_day', const HomeScreen(), theme: 'day'));
+  testWidgets('home desktop',
+      (t) => shot(t, 'home_desktop', const HomeScreen(), size: const Size(1280, 800)));
+  testWidgets('setup phone', (t) => shot(t, 'setup_phone', const PrintSetupScreen()));
+  testWidgets('setup phone full',
+      (t) => shot(t, 'setup_phone_full', const PrintSetupScreen(), size: const Size(390, 2300)));
+  testWidgets('setup desktop',
+      (t) => shot(t, 'setup_desktop', const PrintSetupScreen(), size: const Size(1280, 800)));
+  testWidgets('setup 4 per sheet', (t) {
+    final s = stateWithPages()..settings.perSheet = 4;
+    return shot(t, 'setup_4up', const PrintSetupScreen(), state: s, theme: 'sunset');
+  });
+  testWidgets('id card', (t) => shot(t, 'idcard_phone', const IdCardScreen(), theme: 'violet'));
+  testWidgets('passport', (t) => shot(t, 'passport_phone', const PassportScreen(), theme: 'gold'));
+  testWidgets('settings', (t) => shot(t, 'settings_phone', const SettingsScreen()));
+  testWidgets('small phone home',
+      (t) => shot(t, 'home_small', const HomeScreen(), size: const Size(320, 640)));
+  testWidgets('small phone setup',
+      (t) => shot(t, 'setup_small', const PrintSetupScreen(), size: const Size(320, 640)));
+}

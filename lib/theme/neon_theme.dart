@@ -114,8 +114,17 @@ class ThemeController extends ChangeNotifier {
   ThemeData get theme => buildTheme(palette);
 }
 
+/// للاختبارات فقط: خط محلي بدل تحميل Cairo من الإنترنت.
+String? debugFontFamilyOverride;
+
 ThemeData buildTheme(NeonPalette p) {
-  final base = p.dark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
+  final override = debugFontFamilyOverride;
+  final base = override != null
+      ? ThemeData(
+          brightness: p.dark ? Brightness.dark : Brightness.light,
+          useMaterial3: true,
+          fontFamily: override)
+      : (p.dark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true));
   final scheme = ColorScheme.fromSeed(
     seedColor: p.primary,
     brightness: p.dark ? Brightness.dark : Brightness.light,
@@ -127,10 +136,14 @@ ThemeData buildTheme(NeonPalette p) {
     onPrimary: p.dark ? Colors.black : Colors.white,
   );
   TextTheme text;
-  try {
-    text = GoogleFonts.cairoTextTheme(base.textTheme);
-  } catch (_) {
+  if (override != null) {
     text = base.textTheme;
+  } else {
+    try {
+      text = GoogleFonts.cairoTextTheme(base.textTheme);
+    } catch (_) {
+      text = base.textTheme;
+    }
   }
   text = text.apply(bodyColor: p.text, displayColor: p.text);
   return base.copyWith(
