@@ -148,7 +148,7 @@ class HomeScreen extends StatelessWidget {
                       crossAxisCount: cols,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 14,
-                      childAspectRatio: width < 380 ? 0.82 : 1.05,
+                      childAspectRatio: width < 380 ? 0.74 : 1.0,
                       children: [
                         for (final a in actions)
                           NeonCard(
