@@ -109,8 +109,10 @@ class HomeScreen extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Image.asset('assets/icon/app_logo.png',
-                                  width: 64, height: 64, filterQuality: FilterQuality.medium),
+                              Image.asset('assets/icon/printer_anim.webp',
+                                  width: 104, gaplessPlayback: true,
+                                  errorBuilder: (_, __, ___) => Image.asset(
+                                      'assets/icon/app_logo.png', width: 64, height: 64)),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
