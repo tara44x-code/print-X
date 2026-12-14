@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_state.dart';
 import 'screens/home_screen.dart';
 import 'screens/print_setup_screen.dart';
+import 'screens/update_dialog.dart';
 import 'theme/neon_theme.dart';
 
 Future<void> main() async {
@@ -41,6 +42,12 @@ class _PrintXAppState extends State<PrintXApp> {
   @override
   void initState() {
     super.initState();
+    // التحقق من التحديثات بعد فتح التطبيق.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final ctx = _navKey.currentContext;
+      if (ctx != null && ctx.mounted) await checkForUpdates(ctx);
+    });
     if (Platform.isAndroid) {
       // ملفات مشاركة من الواتساب وغيره.
       try {

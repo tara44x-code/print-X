@@ -112,17 +112,8 @@ class HomeScreen extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                width: 52,
-                                height: 52,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  gradient: LinearGradient(colors: [p.primary, p.secondary]),
-                                  boxShadow: neonGlow(p.primary, t.glow, spread: 0.7),
-                                ),
-                                child: Icon(Icons.print_rounded,
-                                    color: p.dark ? Colors.black : Colors.white, size: 30),
-                              ),
+                              Image.asset('assets/icon/app_logo.png',
+                                  width: 64, height: 64, filterQuality: FilterQuality.medium),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(

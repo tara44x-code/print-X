@@ -19,6 +19,7 @@ def patch_android():
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.ACCESS_WIFI_STATE",
         "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
     ]
     block = "".join(
         f'    <uses-permission android:name="{p}"/>\n' for p in perms if p not in s
@@ -72,6 +73,24 @@ def patch_android():
             t = open(g, encoding="utf-8").read()
             t = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion", "compileSdk = 37", t)
             t = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 37", t)
+            # مفتاح توقيع ثابت حتى التحديثات تنزل فوگ النسخة القديمة.
+            keystore = os.path.join(ROOT, "tool/signing/printx.jks")
+            if name.endswith(".kts") and os.path.exists(keystore) and 'create("printx")' not in t:
+                signing = (
+                    "    signingConfigs {\n"
+                    '        create("printx") {\n'
+                    '            storeFile = file("../../tool/signing/printx.jks")\n'
+                    '            storePassword = System.getenv("PRINTX_KEY_PASSWORD")\n'
+                    '            keyAlias = "printx"\n'
+                    '            keyPassword = System.getenv("PRINTX_KEY_PASSWORD")\n'
+                    "        }\n"
+                    "    }\n\n"
+                )
+                t = t.replace("    buildTypes {", signing + "    buildTypes {", 1)
+                t = t.replace('signingConfig = signingConfigs.getByName("debug")',
+                              'signingConfig = signingConfigs.getByName("printx")')
+                if 'getByName("printx")' not in t:
+                    raise SystemExit("signing patch failed: release signingConfig not found")
             open(g, "w", encoding="utf-8").write(t)
 
     kt_dir = os.path.join(ROOT, "android/app/src/main/kotlin/com/printx/print_x")

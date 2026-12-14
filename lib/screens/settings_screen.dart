@@ -5,6 +5,8 @@ import '../models/job_settings.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
 import 'home_screen.dart';
+import 'update_dialog.dart';
+import '../services/updater.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -91,9 +93,17 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
+              NeonButton(
+                label: 'التحقق من التحديثات',
+                icon: Icons.system_update_rounded,
+                outlined: true,
+                onPressed: () => checkForUpdates(context, manual: true),
+              ),
+              const SizedBox(height: 16),
               const DeveloperBadge(),
               Center(
-                child: Text('Print-X 1.1',
+                child: Text('Print-X ${Updater.currentVersion}',
+                    textDirection: TextDirection.ltr,
                     style: TextStyle(color: p.muted, fontSize: 12)),
               ),
             ],

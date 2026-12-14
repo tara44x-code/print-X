@@ -60,11 +60,24 @@ jobs:
           cache: true
       - name: Create Android platform
         run: flutter create --platforms=android --org com.printx --project-name print_x .
+      - name: مفتاح التوقيع (من أسرار GitHub)
+        env:
+          PRINTX_KEYSTORE: ${{ secrets.PRINTX_KEYSTORE }}
+        run: |
+          if [ -n "$PRINTX_KEYSTORE" ]; then
+            mkdir -p tool/signing
+            echo "$PRINTX_KEYSTORE" | base64 -d > tool/signing/printx.jks
+            echo "تم تجهيز مفتاح التوقيع الثابت"
+          else
+            echo "::warning::لا يوجد سر PRINTX_KEYSTORE، البناء سيستخدم توقيعاً مؤقتاً"
+          fi
       - run: python3 tool/patch_platforms.py
       - run: flutter pub get
       - run: dart run flutter_launcher_icons -f tool/icons_android.yaml
       - name: Build APK
-        run: flutter build apk --release
+        env:
+          PRINTX_KEY_PASSWORD: ${{ secrets.PRINTX_KEY_PASSWORD }}
+        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk Print-X.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -87,7 +100,7 @@ jobs:
       - run: flutter pub get
       - run: dart run flutter_launcher_icons -f tool/icons_windows.yaml
       - name: Build Windows
-        run: flutter build windows --release
+        run: flutter build windows --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Print-X-windows.zip
