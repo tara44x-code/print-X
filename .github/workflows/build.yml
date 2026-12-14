@@ -33,6 +33,16 @@ jobs:
         with:
           name: screenshots
           path: test/goldens/
+      - name: نشر اللقطات على فرع screenshots
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p /tmp/shots && cp test/goldens/*.png /tmp/shots/
+          cd /tmp/shots
+          git init -q -b screenshots
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A && git commit -qm "screenshots ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screenshots
 
   android:
     name: APK أندرويد
