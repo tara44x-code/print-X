@@ -18,10 +18,32 @@ def main():
         if not os.path.exists(RAW):
             print("downloading model...")
             urllib.request.urlretrieve(URL, RAW)
+        import onnx
+        from onnx import numpy_helper
         from onnxruntime.quantization import QuantType, quantize_dynamic
 
-        quantize_dynamic(RAW, OUT, weight_type=QuantType.QUInt8,
+        # الأوزان بهذا النموذج مخزونة كـ Constant: نحولها initializers حتى تتصغر.
+        m = onnx.load(RAW)
+        keep = []
+        n_const = 0
+        for node in m.graph.node:
+            if node.op_type == "Constant" and len(node.output) == 1:
+                t = next((a.t for a in node.attribute if a.name == "value"), None)
+                if t is not None and t.ByteSize() > 0:
+                    arr = numpy_helper.to_array(t)
+                    m.graph.initializer.append(numpy_helper.from_array(arr, node.output[0]))
+                    n_const += 1
+                    continue
+            keep.append(node)
+        del m.graph.node[:]
+        m.graph.node.extend(keep)
+        print("constants moved:", n_const, "initializers:", len(m.graph.initializer))
+        prep = RAW.replace(".onnx", "_init.onnx")
+        onnx.save(m, prep)
+        quantize_dynamic(prep, OUT, weight_type=QuantType.QUInt8,
                          op_types_to_quantize=["Conv", "MatMul"])
+        if os.path.getsize(OUT) > 0.7 * os.path.getsize(RAW):
+            print("quantization did not shrink the model")
     print("model:", round(os.path.getsize(OUT) / 1e6, 1), "MB")
     if "--compare" in sys.argv or "--check" in sys.argv:
         import onnxruntime as ort
