@@ -11,6 +11,8 @@ import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
 import '../widgets/sheet_preview.dart';
 import 'crop_screen.dart';
+import 'photo_studio_screen.dart';
+import '../models/studio.dart';
 import 'pickers.dart';
 import 'print_flow.dart';
 
@@ -44,7 +46,9 @@ class _PassportScreenState extends State<PassportScreen> {
     PaperSize.byId('a5'),
   ];
 
-  Uint8List? _photo;
+  Uint8List? _photo; // الصورة النهائية بعد الاستوديو
+  Uint8List? _crop; // الصورة المقصوصة الأصلية (للتعديل مرة ثانية)
+  StudioSettings? _studio;
   PhotoSize _size = PhotoSize.all.first;
   PaperSize _paper = PaperSize.a4;
   int? _count;
@@ -59,13 +63,44 @@ class _PassportScreenState extends State<PassportScreen> {
         builder: (_) => CropScreen(
           bytes: raw,
           aspect: _size.wMm / _size.hMm,
-          outW: (_size.wMm / 25.4 * 300).round(),
+          outW: _outW,
           title: 'ضبط الصورة',
           hint: 'خلي الوجه بالنص، والرأس قريب من أعلى الإطار',
         ),
       ),
     );
-    if (jpeg != null) setState(() => _photo = jpeg);
+    if (jpeg == null || !mounted) return;
+    setState(() {
+      _crop = jpeg;
+      _photo = jpeg;
+      _studio = null;
+    });
+    await _openStudio();
+  }
+
+  int get _outW => (_size.wMm / 25.4 * 400).round();
+
+  /// استوديو: حذف الخلفية، فلاتر، بدلة، إطار.
+  Future<void> _openStudio() async {
+    final crop = _crop;
+    if (crop == null) return;
+    final r = await Navigator.push<StudioResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PhotoStudioScreen(
+          jpeg: crop,
+          aspect: _size.wMm / _size.hMm,
+          outW: _outW,
+          initial: _studio,
+        ),
+      ),
+    );
+    if (r != null && mounted) {
+      setState(() {
+        _photo = r.jpeg;
+        _studio = r.settings;
+      });
+    }
   }
 
   int get _capacity => passportCapacity(_size.wMm, _size.hMm, _paper);
@@ -133,6 +168,12 @@ class _PassportScreenState extends State<PassportScreen> {
               child: Text(_photo == null ? 'اختار أو صوّر الصورة' : 'تغيير الصورة',
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             ),
+            if (_crop != null)
+              TextButton.icon(
+                onPressed: _openStudio,
+                icon: const Icon(Icons.auto_fix_high_rounded),
+                label: const Text('تعديل'),
+              ),
           ],
         ),
       ),
@@ -147,7 +188,11 @@ class _PassportScreenState extends State<PassportScreen> {
               selected: _size,
               labelOf: (v) => v.label,
               onChanged: (v) => setState(() {
-                if (v != _size) _photo = null;
+                if (v != _size) {
+                  _photo = null;
+                  _crop = null;
+                  _studio = null;
+                }
                 _size = v;
                 _count = null;
               }),

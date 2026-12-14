@@ -11,6 +11,8 @@ import 'package:print_x/app_state.dart';
 import 'package:print_x/screens/home_screen.dart';
 import 'package:print_x/screens/documents_screen.dart';
 import 'package:print_x/screens/scan_screen.dart';
+import 'package:print_x/screens/photo_studio_screen.dart';
+import 'package:print_x/models/studio.dart';
 import 'package:print_x/screens/passport_screen.dart';
 import 'package:print_x/screens/print_setup_screen.dart';
 import 'package:print_x/screens/settings_screen.dart';
@@ -133,6 +135,28 @@ void main() {
       (t) => shot(t, 'documents_desktop', const DocumentsScreen(), size: const Size(1280, 800)));
   testWidgets('home gold full',
       (t) => shot(t, 'home_gold_full', const HomeScreen(), theme: 'gold', size: const Size(390, 1500)));
+  for (final fr in [3, 5, 6]) {
+    testWidgets('photo studio frame $fr', (tester) async {
+      tester.view.physicalSize = const Size(390, 844) * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final st = StudioSettings()
+        ..frame = fr
+        ..frameColor = StudioSettings.frameColors[2]
+        ..warmth = 0.4;
+      await tester.pumpWidget(_app(ThemeController(), AppState(),
+          PhotoStudioScreen(jpeg: _samplePng(300, 400, 4), aspect: 0.75, outW: 300, initial: st)));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.text('الإطار'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/studio_frame_$fr.png'));
+    });
+  }
+
   testWidgets('scanner edges and filters', (tester) async {
     tester.view.physicalSize = const Size(390, 844) * 2;
     tester.view.devicePixelRatio = 2;
