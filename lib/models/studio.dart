@@ -9,6 +9,9 @@ import 'package:path_provider/path_provider.dart';
 /// إعدادات استوديو الصورة الشخصية.
 class StudioSettings {
   bool removeBg = false;
+
+  /// قناع الحذف (255 = يبقى، 0 = محذوف) بحجم الصورة.
+  Uint8List? mask;
   Color bgColor = Colors.white;
   double brightness = 0; // -0.3..0.3
   double contrast = 1; // 0.7..1.4
