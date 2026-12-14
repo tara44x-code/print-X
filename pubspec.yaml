@@ -24,6 +24,7 @@ dependencies:
   open_filex: ^4.7.0
   path_provider: ^2.1.4
   archive: ^4.0.0
+  onnxruntime: '>=1.4.0'
 
 dev_dependencies:
   flutter_test:
@@ -37,3 +38,4 @@ flutter:
     - assets/dev/
     - assets/icon/app_logo.png
     - assets/icon/printer_anim.webp
+    - assets/models/

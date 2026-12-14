@@ -19,3 +19,4 @@ build/
 pubspec.lock
 test/goldens/
 tool/signing/
+assets/models/bg.onnx

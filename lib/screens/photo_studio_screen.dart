@@ -3,9 +3,11 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/studio.dart';
+import '../services/bg_ai.dart';
 import '../services/sources.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
@@ -69,9 +71,49 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     } else {
       _s.outfitPath = null;
     }
-    _s.mask = null;
-    _s.removeBg = false;
+    final m = _s.mask;
+    if (m != null && m.length == _person!.width * _person!.height) {
+      _cutout = await applyAlphaMask(_person!, m);
+    } else {
+      _s.mask = null;
+      _s.removeBg = false;
+    }
     if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _removeBg() async {
+    final p = _person;
+    if (p == null) return;
+    setState(() {
+      _busy = true;
+      _busyText = 'جاري حذف الخلفية بالذكاء الاصطناعي...';
+    });
+    try {
+      final mask = await BgAi.mask(p);
+      final cut = await applyAlphaMask(p, mask);
+      _cutout?.dispose();
+      _cutout = cut;
+      _s.mask = mask;
+      _s.removeBg = true;
+    } catch (e) {
+      debugPrint('bg ai failed: $e');
+      if (mounted) showNeonSnack(context, 'ما گدرت أحذف الخلفية: $e', error: true);
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _busyText = null;
+      });
+    }
+  }
+
+  void _restoreBg() {
+    setState(() {
+      _s.removeBg = false;
+      _s.mask = null;
+      _cutout?.dispose();
+      _cutout = null;
+    });
   }
 
   @override
@@ -192,12 +234,12 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
             ),
           );
 
-    final tabs = ['الفلاتر', 'البدلات', 'الإطار'];
+    final tabs = ['الخلفية', 'الفلاتر', 'البدلات', 'الإطار'];
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NeonSegmented<int>(
-          values: const [0, 1, 2],
+          values: const [0, 1, 2, 3],
           selected: _tab,
           labelOf: (i) => tabs[i],
           onChanged: (i) => setState(() => _tab = i),
@@ -205,8 +247,9 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
         const SizedBox(height: 12),
         NeonCard(
           child: switch (_tab) {
-            0 => _filterPanel(p),
-            1 => _outfitPanel(p),
+            0 => _bgPanel(p),
+            1 => _filterPanel(p),
+            2 => _outfitPanel(p),
             _ => _framePanel(p),
           },
         ),
@@ -299,6 +342,39 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
               ),
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _bgPanel(NeonPalette p) {
+    final done = _s.removeBg && _cutout != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NeonButton(
+          label: done ? 'تم حذف الخلفية ✓' : 'حذف الخلفية تلقائياً',
+          icon: Icons.auto_awesome_rounded,
+          outlined: done,
+          busy: _busy && _busyText != null,
+          onPressed: _busy || done ? null : _removeBg,
+        ),
+        if (done)
+          TextButton.icon(
+            onPressed: _restoreBg,
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: const Text('رجّع الخلفية الأصلية'),
+          ),
+        const SizedBox(height: 10),
+        Text('لون الخلفية الجديدة', style: TextStyle(color: p.muted, fontSize: 13)),
+        const SizedBox(height: 8),
+        Opacity(
+          opacity: done ? 1 : 0.4,
+          child: _swatches(StudioSettings.bgColors, _s.bgColor,
+              (c) => setState(() => _s.bgColor = c), p),
+        ),
+        const SizedBox(height: 10),
+        Text('يشتغل على الجهاز نفسه بدون إنترنت. أول مرة ياخذ ثواني.',
+            style: TextStyle(color: p.muted, fontSize: 12)),
       ],
     );
   }
