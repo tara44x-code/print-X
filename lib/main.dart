@@ -12,6 +12,7 @@ import 'screens/home_screen.dart';
 import 'screens/print_setup_screen.dart';
 import 'screens/update_dialog.dart';
 import 'theme/neon_theme.dart';
+import 'platform.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,7 +49,7 @@ class _PrintXAppState extends State<PrintXApp> {
       final ctx = _navKey.currentContext;
       if (ctx != null && ctx.mounted) await checkForUpdates(ctx);
     });
-    if (Platform.isAndroid) {
+    if (isAndroid) {
       // ملفات مشاركة من الواتساب وغيره.
       try {
         _shareSub = ReceiveSharingIntent.instance.getMediaStream().listen(_onShared);

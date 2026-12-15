@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:multicast_dns/multicast_dns.dart';
+import '../platform.dart';
 
 /// طابعة مكتشفة على الشبكة (عبر الراوتر).
 class NetPrinter {
@@ -86,7 +87,7 @@ class PrinterDiscovery {
 
   Future<List<NetPrinter>> scan({Duration timeout = const Duration(seconds: 4)}) async {
     final found = <String, NetPrinter>{};
-    if (Platform.isAndroid) {
+    if (isAndroid) {
       try {
         await _channel.invokeMethod('acquire');
       } catch (_) {}
@@ -95,7 +96,7 @@ class PrinterDiscovery {
         {bool reuseAddress = true, bool reusePort = false, int ttl = 1}) {
       return RawDatagramSocket.bind(host, port,
           reuseAddress: true,
-          reusePort: !Platform.isWindows && reusePort,
+          reusePort: !isWindows && reusePort,
           ttl: ttl);
     });
     try {
@@ -104,7 +105,7 @@ class PrinterDiscovery {
           .map((e) => _scanService(client, e.key, e.value, found, timeout)));
     } finally {
       client.stop();
-      if (Platform.isAndroid) {
+      if (isAndroid) {
         try {
           await _channel.invokeMethod('release');
         } catch (_) {}

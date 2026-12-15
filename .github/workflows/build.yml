@@ -159,6 +159,34 @@ jobs:
           name: Print-X-windows
           path: Print-X-windows.zip
 
+  web:
+    name: نسخة الويب
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create web platform
+        run: flutter create --platforms=web --org com.printx --project-name print_x .
+      - run: python3 tool/patch_platforms.py
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons -f tool/icons_web.yaml
+      - name: Build web
+        run: flutter build web --release --base-href /print-X/ --dart-define=APP_BUILD=${{ github.run_number }}
+      - name: نشر على GitHub Pages (فرع gh-pages)
+        if: github.event_name == 'push'
+        run: |
+          cd build/web
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A && git commit -qm "web ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+
   release:
     name: نشر الإصدار
     needs: [android, windows]

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -8,8 +7,9 @@ import 'package:image_picker/image_picker.dart';
 import '../services/sources.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
+import '../platform.dart';
 
-bool get hasCamera => Platform.isAndroid || Platform.isIOS;
+bool get hasCamera => isAndroid || isIOS || isWeb;
 
 /// اختيار ملفات PDF وصور (متعدد).
 Future<List<({String name, Uint8List bytes})>> pickDocuments() async {

@@ -137,7 +137,32 @@ def patch_windows():
     print("windows patched")
 
 
+def patch_web():
+    index = os.path.join(ROOT, "web/index.html")
+    if not os.path.exists(index):
+        return
+    s = open(index, encoding="utf-8").read()
+    s = re.sub(r"<title>[^<]*</title>", f"<title>{APP_NAME}</title>", s)
+    s = s.replace('<html>', '<html lang="ar" dir="rtl">', 1)
+    s = re.sub(r'content="print_x"', f'content="{APP_NAME}"', s)
+    s = re.sub(r'<meta name="description" content="[^"]*">',
+               '<meta name="description" content="Print-X: طباعة الصور وملفات PDF والمستمسكات">', s)
+    open(index, "w", encoding="utf-8").write(s)
+    manifest = os.path.join(ROOT, "web/manifest.json")
+    if os.path.exists(manifest):
+        import json
+        m = json.load(open(manifest, encoding="utf-8"))
+        m["name"] = APP_NAME
+        m["short_name"] = APP_NAME
+        m["description"] = "طباعة الصور وملفات PDF والمستمسكات"
+        m["background_color"] = "#070A14"
+        m["theme_color"] = "#00F0FF"
+        json.dump(m, open(manifest, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print("web patched")
+
+
 if __name__ == "__main__":
     patch_android()
     patch_windows()
+    patch_web()
     sys.exit(0)

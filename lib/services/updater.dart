@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archive/archive_io.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+import '../platform.dart';
 
 /// التحديث أونلاين من إصدارات GitHub.
 class UpdateInfo {
@@ -23,7 +24,7 @@ class UpdateInfo {
   final String? apkUrl;
   final String? windowsUrl;
 
-  String? get assetUrl => Platform.isAndroid ? apkUrl : (Platform.isWindows ? windowsUrl : null);
+  String? get assetUrl => isAndroid ? apkUrl : (isWindows ? windowsUrl : null);
 }
 
 class Updater {
@@ -64,6 +65,7 @@ class Updater {
 
   /// يتحقق من وجود إصدار أحدث. يرجع null إذا التطبيق محدّث أو ماكو إنترنت.
   static Future<UpdateInfo?> check({bool force = false}) async {
+    if (isWeb) return null; // نسخة الويب دائماً آخر نسخة
     if (currentBuild == 0 && !force) return null;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
@@ -87,7 +89,7 @@ class Updater {
   /// تنزيل ملف التحديث مع نسبة التقدم.
   static Future<File> download(String url, void Function(double p) onProgress) async {
     final dir = await getTemporaryDirectory();
-    final name = Platform.isAndroid ? 'Print-X-update.apk' : 'Print-X-update.zip';
+    final name = isAndroid ? 'Print-X-update.apk' : 'Print-X-update.zip';
     final file = File('${dir.path}${Platform.pathSeparator}$name');
     final client = HttpClient();
     try {

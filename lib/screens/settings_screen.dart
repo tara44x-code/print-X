@@ -4,6 +4,8 @@ import '../app_state.dart';
 import '../models/job_settings.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
+import '../widgets/web_app_card.dart';
+import '../platform.dart';
 import 'home_screen.dart';
 import 'update_dialog.dart';
 import '../services/updater.dart';
@@ -93,13 +95,17 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              NeonButton(
-                label: 'التحقق من التحديثات',
-                icon: Icons.system_update_rounded,
-                outlined: true,
-                onPressed: () => checkForUpdates(context, manual: true),
-              ),
+              const WebAppCard(),
               const SizedBox(height: 16),
+              if (!isWeb) ...[
+                NeonButton(
+                  label: 'التحقق من التحديثات',
+                  icon: Icons.system_update_rounded,
+                  outlined: true,
+                  onPressed: () => checkForUpdates(context, manual: true),
+                ),
+                const SizedBox(height: 16),
+              ],
               const DeveloperBadge(),
               Center(
                 child: Text('Print-X ${Updater.currentVersion}',

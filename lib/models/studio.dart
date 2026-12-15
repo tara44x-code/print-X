@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// إعدادات استوديو الصورة الشخصية.
 class StudioSettings {
@@ -265,15 +268,34 @@ void paintFrame(Canvas canvas, Size size, int style, Color color) {
   }
 }
 
+/// بدلة محفوظة: معرّف + بايتات PNG.
+class OutfitItem {
+  OutfitItem(this.id, this.bytes);
+  final String id;
+  final Uint8List bytes;
+}
+
 /// مكتبة البدلات (ملفات PNG يضيفها المستخدم).
+/// بالموبايل والحاسبة: ملفات بمجلد التطبيق. بالويب: تخزين المتصفح.
 class OutfitStore {
+  static const _webKey = 'web_outfits';
+
   static Future<Directory> _dir() async {
     final d = Directory('${(await getApplicationDocumentsDirectory()).path}/outfits');
     if (!d.existsSync()) d.createSync(recursive: true);
     return d;
   }
 
-  static Future<List<File>> list() async {
+  static Future<List<OutfitItem>> list() async {
+    if (kIsWeb) {
+      final p = await SharedPreferences.getInstance();
+      final out = <OutfitItem>[];
+      for (final e in p.getStringList(_webKey) ?? const <String>[]) {
+        final i = e.indexOf('|');
+        if (i > 0) out.add(OutfitItem(e.substring(0, i), base64Decode(e.substring(i + 1))));
+      }
+      return out.reversed.toList();
+    }
     final d = await _dir();
     final files = d
         .listSync()
@@ -281,14 +303,39 @@ class OutfitStore {
         .where((f) => f.path.toLowerCase().endsWith('.png'))
         .toList()
       ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-    return files;
+    return [for (final f in files) OutfitItem(f.path, f.readAsBytesSync())];
   }
 
-  static Future<File> add(Uint8List png) async {
+  static Future<OutfitItem> add(Uint8List png) async {
+    final id = 'outfit_${DateTime.now().millisecondsSinceEpoch}';
+    if (kIsWeb) {
+      final p = await SharedPreferences.getInstance();
+      final list = p.getStringList(_webKey) ?? <String>[];
+      list.add('$id|${base64Encode(png)}');
+      try {
+        await p.setStringList(_webKey, list);
+      } catch (_) {
+        // مساحة المتصفح امتلأت: تبقى البدلة لهاي الجلسة بس.
+      }
+      return OutfitItem(id, png);
+    }
     final d = await _dir();
-    final f = File('${d.path}/outfit_${DateTime.now().millisecondsSinceEpoch}.png');
+    final f = File('${d.path}/$id.png');
     await f.writeAsBytes(png, flush: true);
-    return f;
+    return OutfitItem(f.path, png);
+  }
+
+  static Future<void> remove(OutfitItem item) async {
+    if (kIsWeb) {
+      final p = await SharedPreferences.getInstance();
+      final list = (p.getStringList(_webKey) ?? <String>[])
+        ..removeWhere((e) => e.startsWith('${item.id}|'));
+      await p.setStringList(_webKey, list);
+      return;
+    }
+    try {
+      File(item.id).deleteSync();
+    } catch (_) {}
   }
 }
 

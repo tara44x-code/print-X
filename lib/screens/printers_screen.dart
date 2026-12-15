@@ -13,6 +13,7 @@ import '../services/ipp.dart';
 import '../services/print_service.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
+import '../platform.dart';
 
 class PrintersScreen extends StatefulWidget {
   const PrintersScreen({super.key});
@@ -32,7 +33,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
   void initState() {
     super.initState();
     if (PrintService.canListPrinters) _loadInstalled();
-    _scan();
+    if (!isWeb) _scan();
   }
 
   Future<void> _loadInstalled() async {
@@ -167,7 +168,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
             color: p.primary,
             onRefresh: () async {
               await Future.wait([
-                _scan(),
+                if (!isWeb) _scan(),
                 if (PrintService.canListPrinters) _loadInstalled(),
               ]);
             },
@@ -177,7 +178,9 @@ class _PrintersScreenState extends State<PrintersScreen> {
                 _TargetTile(
                   icon: Icons.settings_suggest_rounded,
                   title: 'نافذة طباعة النظام',
-                  subtitle: Platform.isAndroid
+                  subtitle: isWeb
+                      ? 'نافذة طباعة المتصفح (AirPrint بالآيباد)'
+                      : isAndroid
                       ? 'تكتشف طابعات الواي فاي تلقائياً، وبيها خيار الوجهين والحجم والنسخ'
                       : 'نافذة ويندوز الكاملة: كل الطابعات وكل الخيارات',
                   selected: target is SystemTarget,
@@ -212,6 +215,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
                       ),
                     ),
                 ],
+                if (!isWeb) ...[
                 const SizedBox(height: 22),
                 _Header(
                   title: 'طابعات الشبكة (عن طريق الراوتر)',
@@ -247,9 +251,12 @@ class _PrintersScreenState extends State<PrintersScreen> {
                   outlined: true,
                   onPressed: _addManual,
                 ),
+                ],
                 const SizedBox(height: 20),
                 Text(
-                  Platform.isAndroid
+                  isWeb
+                      ? 'نسخة الويب تطبع عن طريق نافذة طباعة المتصفح. بالآيباد والآيفون اختار الطابعة من AirPrint.'
+                      : isAndroid
                       ? 'ملاحظة: للطباعة بـ USB على الموبايل، اربط الطابعة بكيبل OTG واختار "نافذة طباعة النظام". لازم يكون مثبت عندك خدمة طباعة تدعم طابعتك (مثل Mopria أو تطبيق الشركة).'
                       : 'ملاحظة: طابعات USB تظهر بالقائمة الأولى بعد تعريفها بويندوز.',
                   style: TextStyle(color: p.muted, fontSize: 12, height: 1.6),

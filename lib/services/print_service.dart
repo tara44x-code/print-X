@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -11,6 +10,7 @@ import 'discovery.dart';
 import 'ipp.dart';
 import 'layout_engine.dart';
 import 'sources.dart';
+import '../platform.dart';
 
 /// وجهة الطباعة.
 sealed class PrintTarget {
@@ -349,5 +349,5 @@ class PrintService {
   }
 
   static bool get canListPrinters =>
-      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+      isDesktop;
 }

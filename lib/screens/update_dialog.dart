@@ -1,10 +1,10 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../services/updater.dart';
 import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
+import '../platform.dart';
 
 /// يتحقق من التحديثات. [manual]: يبين نتيجة حتى لو ماكو تحديث.
 Future<void> checkForUpdates(BuildContext context, {bool manual = false}) async {
@@ -44,7 +44,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       final file = await Updater.download(url, (p) {
         if (mounted) setState(() => _progress = p);
       });
-      if (Platform.isAndroid) {
+      if (isAndroid) {
         final err = await Updater.installAndroid(file);
         if (!mounted) return;
         if (err != null) {

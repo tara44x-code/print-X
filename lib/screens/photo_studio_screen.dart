@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -42,7 +41,7 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
   ui.Image? _person;
   ui.Image? _cutout;
   ui.Image? _outfit;
-  List<File> _outfits = [];
+  List<OutfitItem> _outfits = [];
   int _tab = 0;
   bool _busy = true;
 
@@ -72,8 +71,9 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     } catch (_) {
       _outfits = [];
     }
-    if (_s.outfitPath != null && File(_s.outfitPath!).existsSync()) {
-      _outfit = await decodeUiImage(await File(_s.outfitPath!).readAsBytes());
+    final sel = _outfits.where((o) => o.id == _s.outfitPath);
+    if (sel.isNotEmpty) {
+      _outfit = await decodeUiImage(sel.first.bytes);
     } else {
       _s.outfitPath = null;
     }
@@ -183,13 +183,13 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     await _selectOutfit(saved);
   }
 
-  Future<void> _selectOutfit(File? f) async {
+  Future<void> _selectOutfit(OutfitItem? f) async {
     _outfit?.dispose();
     _outfit = null;
-    _s.outfitPath = f?.path;
+    _s.outfitPath = f?.id;
     if (f != null) {
       try {
-        _outfit = await decodeUiImage(await f.readAsBytes());
+        _outfit = await decodeUiImage(f.bytes);
       } catch (_) {
         _s.outfitPath = null;
         if (mounted) showNeonSnack(context, 'ملف البدلة غير صالح', error: true);
@@ -198,7 +198,7 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _deleteOutfit(File f) async {
+  Future<void> _deleteOutfit(OutfitItem f) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -210,10 +210,8 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
       ),
     );
     if (ok != true) return;
-    if (_s.outfitPath == f.path) await _selectOutfit(null);
-    try {
-      f.deleteSync();
-    } catch (_) {}
+    if (_s.outfitPath == f.id) await _selectOutfit(null);
+    await OutfitStore.remove(f);
     _outfits = await OutfitStore.list();
     if (mounted) setState(() {});
   }
@@ -424,6 +422,10 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!BgAi.supported)
+          Text('الحذف التلقائي متوفر بنسخة الموبايل والحاسبة. هنا تگدر تستخدم فرشاة المسح.',
+              style: TextStyle(color: p.muted, fontSize: 12, height: 1.5))
+        else
         NeonButton(
           label: 'حذف الخلفية تلقائياً',
           icon: Icons.auto_awesome_rounded,
@@ -472,7 +474,8 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
               (c) => setState(() => _s.bgColor = c), p),
         ),
         const SizedBox(height: 10),
-        Text('يشتغل على الجهاز نفسه بدون إنترنت. أول مرة ياخذ ثواني.',
+        if (BgAi.supported)
+          Text('يشتغل على الجهاز نفسه بدون إنترنت. أول مرة ياخذ ثواني.',
             style: TextStyle(color: p.muted, fontSize: 12)),
       ],
     );
@@ -569,12 +572,12 @@ class _PhotoStudioScreenState extends State<PhotoStudioScreen> {
               ),
               for (final f in _outfits)
                 tile(
-                  selected: _s.outfitPath == f.path,
+                  selected: _s.outfitPath == f.id,
                   onTap: () => _selectOutfit(f),
                   onLong: () => _deleteOutfit(f),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
-                    child: Image.file(f, fit: BoxFit.contain, cacheWidth: 160),
+                    child: Image.memory(f.bytes, fit: BoxFit.contain, cacheWidth: 160),
                   ),
                 ),
             ],
