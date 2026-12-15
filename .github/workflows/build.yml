@@ -176,6 +176,23 @@ jobs:
       - run: dart run flutter_launcher_icons -f tool/icons_web.yaml
       - name: Build web
         run: flutter build web --release --base-href /print-X/ --dart-define=APP_BUILD=${{ github.run_number }}
+      - name: فحص نسخة الويب بمتصفح حقيقي
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium >/dev/null
+          mkdir -p /tmp/site/print-X && cp -r build/web/. /tmp/site/print-X/
+          (cd /tmp/site && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          python3 tool/web_smoke.py
+      - name: نشر لقطات الويب
+        if: github.event_name == 'push'
+        run: |
+          cd /tmp/webshots
+          git init -q -b web-shots
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A && git commit -qm "web shots ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" web-shots
       - name: نشر على GitHub Pages (فرع gh-pages)
         if: github.event_name == 'push'
         run: |
