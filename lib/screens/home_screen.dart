@@ -76,7 +76,7 @@ class HomeScreen extends StatelessWidget {
     final t = NeonScope.of(context);
     final p = t.palette;
     final width = MediaQuery.sizeOf(context).width;
-    final cols = width > 900 ? 3 : 2;
+    final cols = width > 700 ? 3 : 2;
 
     final actions = <(Art, String, String, VoidCallback)>[
       (Art.files, 'ملفات وصور', 'PDF • JPG • PNG', () => _addFiles(context)),
