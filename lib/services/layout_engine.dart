@@ -261,11 +261,20 @@ class DocUnit {
 /// يرتب عدة مستمسكات على الورق بالحجم الحقيقي.
 /// في وضع [CardPrintMode.duplex] ترجع الأوراق بالترتيب: وجه1، ظهر1، وجه2، ظهر2...
 /// وموضع كل ظهر معكوس أفقياً حتى يطابق وجهه عند القلب من الحافة الطويلة.
+///
+/// [gapMm] المسافة بين البطاقات، [cutGuides] خطوط القص، [centerV] توسيط عمودي
+/// بالصفحة بدل الأعلى، و[backDxMm]/[backDyMm] معايرة إزاحة الظهر بالملم
+/// (لتعويض فرق الطابعة عند الطباعة على الوجهين).
 List<Sheet> docsSheets(List<DocUnit> docs, CardPrintMode mode,
-    {PaperSize paper = PaperSize.a4}) {
+    {PaperSize paper = PaperSize.a4,
+    double gapMm = 8,
+    bool cutGuides = true,
+    bool centerV = false,
+    double backDxMm = 0,
+    double backDyMm = 0}) {
   const mm = PdfPageFormat.mm;
   const margin = 10 * mm;
-  const gap = 8 * mm;
+  final gap = gapMm * mm;
   final f = paper.format;
   final usableW = f.width - 2 * margin;
   final usableH = f.height - 2 * margin;
@@ -326,6 +335,13 @@ List<Sheet> docsSheets(List<DocUnit> docs, CardPrintMode mode,
   for (final pg in pages) {
     final fronts = <Placement>[];
     final backs = <Placement>[];
+    var bottom = 0.0;
+    for (final r in pg) {
+      for (final cell in r) {
+        bottom = math.max(bottom, cell.y + units[cell.u].h);
+      }
+    }
+    final offY = centerV ? math.max(0.0, (usableH - bottom) / 2) : 0.0;
     for (final r in pg) {
       final last = units[r.last.u];
       final rowW = r.last.x + last.w;
@@ -334,12 +350,13 @@ List<Sheet> docsSheets(List<DocUnit> docs, CardPrintMode mode,
         final u = units[cell.u];
         for (final part in u.parts) {
           final px = margin + shift + cell.x + part.$2;
-          final py = margin + cell.y + part.$3;
+          final py = margin + offY + cell.y + part.$3;
           fronts.add(Placement(part.$1, px, py, part.$4, part.$5,
-              fit: FitMode.cover, cutGuide: true));
+              fit: FitMode.cover, cutGuide: cutGuides));
           if (mode == CardPrintMode.duplex && u.back != null) {
-            backs.add(Placement(u.back!, f.width - px - part.$4, py, part.$4, part.$5,
-                fit: FitMode.cover, cutGuide: true));
+            backs.add(Placement(u.back!, f.width - px - part.$4 + backDxMm * mm,
+                py + backDyMm * mm, part.$4, part.$5,
+                fit: FitMode.cover, cutGuide: cutGuides));
           }
         }
       }

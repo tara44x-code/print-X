@@ -36,6 +36,16 @@ class DocItem {
   Uint8List? front;
   Uint8List? back;
 
+  /// الصور الأصلية قبل السكنر (حتى نعدل القص والفلتر بدون تصوير جديد).
+  Uint8List? rawFront;
+  Uint8List? rawBack;
+
+  /// تبديل مكان الوجه والظهر بالورقة.
+  bool swapped = false;
+
+  /// عدد نسخ هذا المستمسك بنفس الورقة.
+  int count = 1;
+
   bool get isEmpty => front == null && back == null;
   double get aspect => wMm / hMm;
 }

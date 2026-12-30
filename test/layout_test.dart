@@ -229,4 +229,39 @@ void main() {
       expect(sheets.single.items.length, 6);
     });
   });
+
+  group('documents sheet options', () {
+    const mm = PdfPageFormat.mm;
+    const one = [DocUnit(front: 0, back: 1, wMm: 85.6, hMm: 54)];
+
+    test('back calibration offset shifts only the back', () {
+      final plain = docsSheets(one, CardPrintMode.duplex);
+      final shifted = docsSheets(one, CardPrintMode.duplex, backDxMm: 1.5, backDyMm: -2);
+      expect(shifted[0].items.single.x, closeTo(plain[0].items.single.x, 0.01));
+      expect(shifted[1].items.single.x - plain[1].items.single.x, closeTo(1.5 * mm, 0.01));
+      expect(shifted[1].items.single.y - plain[1].items.single.y, closeTo(-2 * mm, 0.01));
+    });
+
+    test('center vertically moves content down, top keeps the margin', () {
+      final top = docsSheets(one, CardPrintMode.duplex);
+      final mid = docsSheets(one, CardPrintMode.duplex, centerV: true);
+      expect(top[0].items.single.y, closeTo(10 * mm, 0.01));
+      final c = mid[0].items.single;
+      expect(c.y + c.h / 2, closeTo(mid[0].format.height / 2, 0.5));
+    });
+
+    test('gap and cut guides', () {
+      final s = docsSheets(one, CardPrintMode.sameSide, gapMm: 4, cutGuides: false);
+      final it = s.single.items;
+      expect(it[1].x - (it[0].x + it[0].w), closeTo(4 * mm, 0.01));
+      expect(it.every((p) => !p.cutGuide), isTrue);
+    });
+
+    test('copies of one card fill the sheet', () {
+      final docs = List.filled(4, const DocUnit(front: 0, back: 1, wMm: 85.6, hMm: 54));
+      final s = docsSheets(docs, CardPrintMode.sameSide);
+      expect(s.length, 1);
+      expect(s.single.items.length, 8);
+    });
+  });
 }

@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +16,7 @@ import '../theme/neon_theme.dart';
 import '../widgets/neon.dart';
 import '../widgets/sheet_preview.dart';
 import 'print_flow.dart';
+import 'pickers.dart';
 import 'scan_screen.dart';
 
 /// المستمسكات (عدة بطاقات بورقة وحدة) + الكتب الرسمية (سكنر صفحات).
@@ -141,6 +144,11 @@ class _IdDocsTabState extends State<_IdDocsTab> {
   bool _busy = false;
   int _page = 0;
   final _pageCtrl = PageController();
+  bool _centerV = false;
+  bool _cutGuides = true;
+  double _gapMm = 8;
+  double _backDx = 0;
+  double _backDy = 0;
 
   @override
   void initState() {
@@ -160,6 +168,11 @@ class _IdDocsTabState extends State<_IdDocsTab> {
     _method = p.getInt('card_method') == DuplexMode.printer.index
         ? DuplexMode.printer
         : DuplexMode.manual;
+    _centerV = p.getBool('card_center') ?? false;
+    _cutGuides = p.getBool('card_cut') ?? true;
+    _gapMm = p.getDouble('card_gap') ?? 8;
+    _backDx = p.getDouble('card_back_dx') ?? 0;
+    _backDy = p.getDouble('card_back_dy') ?? 0;
     _templates = await DocTemplate.load();
     final first = await DocSizes.newItem(DocType.all.first);
     if (mounted) setState(() => _items.add(first));
@@ -169,19 +182,119 @@ class _IdDocsTabState extends State<_IdDocsTab> {
     final p = await SharedPreferences.getInstance();
     await p.setInt('card_mode', _mode.index);
     await p.setInt('card_method', _method.index);
+    await p.setBool('card_center', _centerV);
+    await p.setBool('card_cut', _cutGuides);
+    await p.setDouble('card_gap', _gapMm);
+    await p.setDouble('card_back_dx', _backDx);
+    await p.setDouble('card_back_dy', _backDy);
   }
 
-  Future<void> _capture(DocItem item, bool front) async {
-    final r = await captureAndScan(
-      context,
-      target: ScanTarget.card(
+  ScanTarget _target(DocItem item) => ScanTarget.card(
         aspect: item.aspect,
         outW: (item.wMm / 25.4 * 300).round(),
+      );
+
+  /// تصوير جديد (أو اختيار صورة) ثم السكنر.
+  Future<void> _capture(DocItem item, bool front) async {
+    final raw = await pickSingleImage(context);
+    if (raw == null || !mounted) return;
+    await _scan(item, front, raw);
+  }
+
+  Future<void> _scan(DocItem item, bool front, Uint8List raw) async {
+    final r = await Navigator.push<ScanResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ScanScreen(
+          bytes: raw,
+          target: _target(item),
+          title: '${item.type.label} • ${front ? 'الوجه' : 'الظهر'}',
+        ),
       ),
-      title: '${item.type.label} • ${front ? 'الوجه' : 'الظهر'}',
     );
     if (r == null) return;
-    setState(() => front ? item.front = r.jpeg : item.back = r.jpeg);
+    setState(() {
+      if (front) {
+        item.front = r.jpeg;
+        item.rawFront = raw;
+      } else {
+        item.back = r.jpeg;
+        item.rawBack = raw;
+      }
+    });
+  }
+
+  /// قائمة الصورة: تصوير جديد، تعديل، تدوير، حذف.
+  Future<void> _slotMenu(DocItem item, bool front) async {
+    final has = front ? item.front != null : item.back != null;
+    if (!has) return _capture(item, front);
+    final raw = front ? item.rawFront : item.rawBack;
+    final p = NeonScope.of(context).palette;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: p.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.photo_camera_rounded, color: p.primary),
+              title: const Text('تصوير من جديد'),
+              onTap: () => Navigator.pop(ctx, 'new'),
+            ),
+            if (raw != null)
+              ListTile(
+                leading: Icon(Icons.crop_rotate_rounded, color: p.primary),
+                title: const Text('تعديل القص والفلتر'),
+                onTap: () => Navigator.pop(ctx, 'edit'),
+              ),
+            ListTile(
+              leading: Icon(Icons.rotate_right_rounded, color: p.primary),
+              title: const Text('تدوير 180° (إذا مقلوبة)'),
+              onTap: () => Navigator.pop(ctx, 'rotate'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+              title: const Text('حذف الصورة'),
+              onTap: () => Navigator.pop(ctx, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'new':
+        await _capture(item, front);
+      case 'edit':
+        await _scan(item, front, raw!);
+      case 'rotate':
+        final cur = front ? item.front! : item.back!;
+        final rotated = await compute(_rotate180, cur);
+        setState(() => front ? item.front = rotated : item.back = rotated);
+      case 'delete':
+        setState(() {
+          if (front) {
+            item.front = null;
+            item.rawFront = null;
+          } else {
+            item.back = null;
+            item.rawBack = null;
+          }
+        });
+    }
+  }
+
+  void _moveItem(int i, int delta) {
+    final j = i + delta;
+    if (j < 0 || j >= _items.length) return;
+    setState(() {
+      final x = _items.removeAt(i);
+      _items.insert(j, x);
+      _page = 0;
+    });
   }
 
   Future<void> _addDoc() async {
@@ -323,6 +436,34 @@ class _IdDocsTabState extends State<_IdDocsTab> {
     await DocTemplate.saveAll(_templates);
   }
 
+  Widget _offsetRow(String label, double value, void Function(double) set, NeonPalette p) {
+    void change(double d) {
+      setState(() => set(((value + d) * 2).round() / 2));
+      _savePrefs();
+    }
+
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+        IconButton(
+          onPressed: value > -10 ? () => change(-0.5) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 64,
+          child: Text('${value > 0 ? '+' : ''}${value.toStringAsFixed(1)} ملم',
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+        ),
+        IconButton(
+          onPressed: value < 10 ? () => change(0.5) : null,
+          icon: Icon(Icons.add_circle_outline, color: p.primary),
+        ),
+      ],
+    );
+  }
+
   ({List<PageSource> sources, List<Sheet> sheets, bool hasBack}) _build() {
     final sources = <PageSource>[];
     final units = <DocUnit>[];
@@ -338,9 +479,24 @@ class _IdDocsTabState extends State<_IdDocsTab> {
         sources.add(SourceLoader.prepared('back', it.back!, it.wMm, it.hMm));
         hasBack = hasBack || f != null;
       }
-      units.add(DocUnit(front: f, back: b, wMm: it.wMm, hMm: it.hMm));
+      for (var c = 0; c < it.count; c++) {
+        units.add(DocUnit(
+            front: it.swapped ? b : f,
+            back: it.swapped ? f : b,
+            wMm: it.wMm,
+            hMm: it.hMm));
+      }
     }
-    return (sources: sources, sheets: docsSheets(units, _mode), hasBack: hasBack);
+    return (
+      sources: sources,
+      sheets: docsSheets(units, _mode,
+          gapMm: _gapMm,
+          cutGuides: _cutGuides,
+          centerV: _centerV,
+          backDxMm: _backDx,
+          backDyMm: _backDy),
+      hasBack: hasBack,
+    );
   }
 
   Future<void> _print() async {
@@ -403,10 +559,14 @@ class _IdDocsTabState extends State<_IdDocsTab> {
       for (var i = 0; i < _items.length; i++) ...[
         _DocCard(
           item: _items[i],
-          onFront: () => _capture(_items[i], true),
-          onBack: () => _capture(_items[i], false),
+          onFront: () => _slotMenu(_items[i], true),
+          onBack: () => _slotMenu(_items[i], false),
           onEdit: () => _editSize(_items[i]),
           onDelete: () => setState(() => _items.removeAt(i)),
+          onUp: i > 0 ? () => _moveItem(i, -1) : null,
+          onDown: i < _items.length - 1 ? () => _moveItem(i, 1) : null,
+          onSwap: () => setState(() => _items[i].swapped = !_items[i].swapped),
+          onCount: (n) => setState(() => _items[i].count = n),
         ),
         const SizedBox(height: 12),
       ],
@@ -467,6 +627,60 @@ class _IdDocsTabState extends State<_IdDocsTab> {
                     icon: Icon(Icons.add_circle_outline, color: p.primary)),
               ],
             ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      NeonCard(
+        color: p.secondary,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionLabel('ترتيب الورقة', icon: Icons.dashboard_customize_rounded),
+            NeonSegmented<bool>(
+              values: const [false, true],
+              selected: _centerV,
+              labelOf: (v) => v ? 'وسط الصفحة' : 'أعلى الصفحة',
+              onChanged: (v) {
+                setState(() => _centerV = v);
+                _savePrefs();
+              },
+            ),
+            Row(children: [
+              const Expanded(
+                  child: Text('خط القص', style: TextStyle(fontWeight: FontWeight.w700))),
+              Switch(
+                  value: _cutGuides,
+                  onChanged: (v) {
+                    setState(() => _cutGuides = v);
+                    _savePrefs();
+                  }),
+            ]),
+            Row(children: [
+              SizedBox(
+                  width: 120,
+                  child: Text('المسافة ${_gapMm.toStringAsFixed(0)} ملم',
+                      style: const TextStyle(fontSize: 13))),
+              Expanded(
+                child: Slider(
+                  value: _gapMm,
+                  min: 3,
+                  max: 15,
+                  divisions: 12,
+                  onChanged: (v) => setState(() => _gapMm = v),
+                  onChangeEnd: (_) => _savePrefs(),
+                ),
+              ),
+            ]),
+            if (_mode == CardPrintMode.duplex) ...[
+              const SizedBox(height: 6),
+              const SectionLabel('معايرة الظهر', icon: Icons.tune_rounded),
+              Text(
+                  'إذا طلع الظهر مزحوم عن الوجه: اطبع، وگابل الورقة على الضوء، وقيس الفرق بالملم وعدله هنا. ينحفظ لطابعتك.',
+                  style: TextStyle(color: p.muted, fontSize: 12, height: 1.5)),
+              _offsetRow('يمين / يسار', _backDx, (v) => _backDx = v, p),
+              _offsetRow('فوگ / جوة', _backDy, (v) => _backDy = v, p),
+            ],
           ],
         ),
       ),
@@ -543,6 +757,10 @@ class _DocCard extends StatelessWidget {
     required this.onBack,
     required this.onEdit,
     required this.onDelete,
+    required this.onUp,
+    required this.onDown,
+    required this.onSwap,
+    required this.onCount,
   });
 
   final DocItem item;
@@ -550,6 +768,10 @@ class _DocCard extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onUp;
+  final VoidCallback? onDown;
+  final VoidCallback onSwap;
+  final ValueChanged<int> onCount;
 
   @override
   Widget build(BuildContext context) {
@@ -587,15 +809,42 @@ class _DocCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
+          Builder(builder: (context) {
+            final frontSlot = Expanded(
+                child: _Slot(label: 'الوجه', bytes: item.front, aspect: item.aspect, onTap: onFront));
+            final backSlot = Expanded(
+                child: _Slot(label: 'الظهر', bytes: item.back, aspect: item.aspect, onTap: onBack));
+            // نعرضها بنفس ترتيب الورقة (من اليسار لليمين).
+            return Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(
+                children: item.swapped
+                    ? [backSlot, const SizedBox(width: 10), frontSlot]
+                    : [frontSlot, const SizedBox(width: 10), backSlot],
+              ),
+            );
+          }),
+          const SizedBox(height: 6),
           Row(
             children: [
-              Expanded(
-                  child: _Slot(
-                      label: 'الوجه', bytes: item.front, aspect: item.aspect, onTap: onFront)),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: _Slot(
-                      label: 'الظهر', bytes: item.back, aspect: item.aspect, onTap: onBack)),
+              _MiniBtn(icon: Icons.arrow_upward_rounded, tip: 'لفوگ', onTap: onUp),
+              _MiniBtn(icon: Icons.arrow_downward_rounded, tip: 'لجوة', onTap: onDown),
+              _MiniBtn(
+                  icon: Icons.swap_horiz_rounded,
+                  tip: 'تبديل مكان الوجه والظهر',
+                  onTap: onSwap,
+                  active: item.swapped),
+              const Spacer(),
+              Text('نسخ', style: TextStyle(color: p.muted, fontSize: 12)),
+              _MiniBtn(
+                  icon: Icons.remove_rounded,
+                  tip: 'أقل',
+                  onTap: item.count > 1 ? () => onCount(item.count - 1) : null),
+              Text('${item.count}', style: const TextStyle(fontWeight: FontWeight.w900)),
+              _MiniBtn(
+                  icon: Icons.add_rounded,
+                  tip: 'أكثر',
+                  onTap: item.count < 12 ? () => onCount(item.count + 1) : null),
             ],
           ),
         ],
@@ -902,4 +1151,33 @@ class _OfficialTabState extends State<_OfficialTab> {
       ],
     );
   }
+}
+
+
+class _MiniBtn extends StatelessWidget {
+  const _MiniBtn({required this.icon, required this.tip, this.onTap, this.active = false});
+  final IconData icon;
+  final String tip;
+  final VoidCallback? onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NeonScope.of(context).palette;
+    return IconButton(
+      tooltip: tip,
+      visualDensity: VisualDensity.compact,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        backgroundColor: active ? p.primary.withValues(alpha: 0.18) : null,
+      ),
+      icon: Icon(icon, size: 20, color: onTap == null ? p.muted.withValues(alpha: 0.4) : p.primary),
+    );
+  }
+}
+
+Uint8List _rotate180(Uint8List jpeg) {
+  final im = img.decodeJpg(jpeg);
+  if (im == null) return jpeg;
+  return img.encodeJpg(img.copyRotate(im, angle: 180), quality: 92);
 }
